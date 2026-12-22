@@ -1,0 +1,31 @@
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+build/
+dist/
+credentials*.json
+client_secret*.json
+token*.json
+secrets/
+*.db
+*.log
+.DS_Store
+Thumbs.db
+
+# 수집한 쿠팡 데이터는 로컬에만 둔다
+data/snapshots/*
+!data/snapshots/README.md
+
+# 영상 폴더는 대본과 정보만 커밋하고 이미지·음성·영상은 제외한다
+episodes/**/assets/
+episodes/**/output/
+assets/bgm/*
+!assets/bgm/README.md
+assets/fonts/*
+!assets/fonts/README.md
+*.mp4
