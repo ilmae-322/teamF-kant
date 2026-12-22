@@ -54,13 +54,16 @@ class EpisodeTests(unittest.TestCase):
         self.ranking = aggregate(load_week(SAMPLE, "sample", END))
 
     def test_new_episode_is_blocked_until_complete(self):
-        folder = episode.create(self.root, "test", END, self.ranking, "coupang")
+        folders = episode.create(self.root, "test", END, self.ranking, "coupang")
+        self.assertEqual([f.name for f in folders], [f"rank-{i}" for i in range(1, 6)])
+        folder = folders[0]
         self.assertTrue(episode.check(folder))
         path = folder / "episode.json"
         info = json.loads(path.read_text(encoding="utf-8"))
         info.update(title="제목", link_page="https://example.com/links")
-        for item in info["products"]:
-            item.update(partner_url="https://link.coupang.com/a/test", image_source="직접 촬영")
+        info["product"].update(
+            partner_url="https://link.coupang.com/a/test", image_source="직접 촬영"
+        )
         path.write_text(json.dumps(info, ensure_ascii=False), encoding="utf-8")
         (folder / "output" / "final.mp4").touch()
         self.assertEqual(episode.check(folder), [])
