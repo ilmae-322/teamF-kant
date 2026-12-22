@@ -1,52 +1,33 @@
-# 주간 인기 상품 쇼츠
+# 쿠팡 인기 상품 쇼츠
 
-쿠팡 판매량 베스트에서 고른 상품의 링크와 캡처를 구글 시트에 넣으면 AI 에이전트 셋이 상품 정리, 대본, 영상을 차례로 맡고, 사람이 두 번 승인하는 팀 프로젝트다. **상품마다 쇼츠를 한 편씩** 만든다.
+쿠팡 인기 상품에서 하나를 골라 AI로 광고 영상을 만드는 팀 프로젝트다. n8n이 단계를 잇고 사람이 세 번 확인한다.
 
-1. **[한눈에 보는 워크플로우](docs/WORKFLOW.md)** — 처음이라면 여기부터 읽는다.
-2. [제작 가이드라인](docs/GUIDELINE.md) — 상품 고르기와 지켜야 할 규정
+1. **[팀 워크플로우](docs/WORKFLOW.md)** — 처음이라면 여기부터 읽는다.
+2. [데이터 형식](shared/DATA.md) — 단계끼리 주고받는 약속
+3. [제작 가이드라인](docs/GUIDELINE.md) — 광고 표시와 지켜야 할 규정
 
 ## 폴더 구조
 
 ```text
-src/shorts/
-  product_agent/   1번. 상품 정보와 특징 정리
-    links.py         베스트 목록의 상품 링크 정리 (구현 대기)
-    agent.py         상품 분석 (구현 대기)
-  script_agent/    2번. 대본 작성            → 1차 승인
-  video_agent/     3번. 영상 제작            → 2차 승인
-  approval/        4번. 시트와 승인을 잇는 로직
-    pipeline.py      에이전트를 순서대로 실행
-    request.py       승인 요청 만들기
-    decision.py      승인·수정·거절 처리
-    notify.py        요청 보내기 (지금은 화면 출력)
-    sheet.py         시트 읽고 쓰기 (지금은 내 컴퓨터 파일)
-  contracts.py     네 파트의 공통 입출력 형식
-  demo.py          연습용 가짜 에이전트
-  ranking/         이전 방식의 7일 순위 집계 (남길지 1번 파트가 결정)
-  publish/         2차 승인 뒤 업로드
-assets/          영상에 함께 쓰는 글꼴, 음악, 템플릿
-data/            순위 기록과 연습용 데이터
-output/          만든 영상 (커밋 안 함)
-docs/            워크플로우, 가이드라인
-tests/           자동 시험
-archive/         이전 기획 IF-STORY 보관
+workflows/
+  phase1_collect/   A     상품 수집, 중복 제거
+  phase2_analyze/   A, B  후보 선정, 특징 분석
+  phase3_plan/      B     대본, 콘티, 영상 프롬프트
+  phase4_video/     D     영상 제작 (VIDEO_GUIDE.md: 품질 기준)
+  phase5_deliver/   D, A  Drive 저장, 시트 기록
+  hitl/             C     사람 확인 세 번
+shared/
+  DATA.md           시트 칸과 상태값
+  samples/          단계별 예시 데이터
+assets/             글꼴, 음악, 템플릿
+docs/               워크플로우, 가이드라인
+archive/            이전 기획과 연습용 코드 보관
 ```
 
-각자 자기 폴더의 `agent.py`에 있는 `run(row)`만 채우면 된다. [붙이는 방법](docs/WORKFLOW.md#에이전트-붙이는-방법)을 참고한다.
-
-## 바로 실행해 보기 (PowerShell)
-
-Python 3.11 이상이면 추가 설치 없이 실행된다.
-
-```powershell
-$env:PYTHONPATH = "src"
-python -m shorts --demo add https://link.coupang.com/a/example --by 민수
-python -m shorts --demo run
-python -m unittest discover -s tests
-```
-
-1차 승인 요청이 화면에 나온다. 승인까지 이어서 해 보려면 [직접 해 보기](docs/WORKFLOW.md#직접-해-보기-powershell)를 따른다.
+각자 자기 폴더의 README를 보고 작업하고, n8n에서 내보낸 파일을 그 폴더에 `workflow.json`으로 저장한다.
 
 ## 현재 상태
 
-**승인 로직과 전체 연결은 동작하고, 에이전트 셋은 구현 대기다.** 구글 시트, 알림 전송, 승인자 로그인, 업로드도 아직 연결하지 않았다. 자세한 표는 [워크플로우](docs/WORKFLOW.md#지금-어디까지-됐나)에 있다.
+폴더, 담당, 데이터 형식, 예시만 준비됐다. **n8n 워크플로우는 구현 대기다.**
+
+이 저장소는 공개되어 있다. API 키는 n8n Credentials에만 저장하고, 영상과 수집 데이터는 커밋하지 않는다.

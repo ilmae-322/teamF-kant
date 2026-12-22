@@ -103,4 +103,4 @@ AVOID: morphing, flicker, objects appearing or vanishing, extra fingers, added t
 다음: [합격 / 고칠 점 하나]
 ```
 
-자막, 음성, 광고 표시(시작과 끝)는 편집 단계에서 넣는다. 그 뒤 팀의 2차 승인을 받는다.
+자막, 음성, 광고 표시(시작과 끝)는 편집 단계에서 넣는다. 그 뒤 HITL 3에서 최종 확인을 받는다.

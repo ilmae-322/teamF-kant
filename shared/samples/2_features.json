@@ -1,0 +1,24 @@
+{
+  "note": "연습용 가상 데이터",
+  "product_id": "0000000001",
+  "features": [
+    {
+      "feature_id": "F1",
+      "text": "재질: 실리콘",
+      "source": "연습용 캡처 1",
+      "verified": false
+    },
+    {
+      "feature_id": "F2",
+      "text": "크기: 30×40cm",
+      "source": "연습용 캡처 1",
+      "verified": false
+    },
+    {
+      "feature_id": "F3",
+      "text": "식기세척기 사용 불가",
+      "source": "연습용 캡처 2",
+      "verified": false
+    }
+  ]
+}

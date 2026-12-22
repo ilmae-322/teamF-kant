@@ -17,13 +17,12 @@ secrets/
 .DS_Store
 Thumbs.db
 
-# 수집한 쿠팡 데이터는 로컬에만 둔다
-data/snapshots/*
-!data/snapshots/README.md
-
-# 내 컴퓨터의 연습용 시트와 만든 영상
-data/local/
+# 수집 데이터, 캡처, 만든 영상은 커밋하지 않는다
+/data/
 /output/
+archive/python-prototype/data/local/
+archive/python-prototype/data/snapshots/*
+!archive/python-prototype/data/snapshots/README.md
 
 # 음악과 글꼴은 라이선스 때문에 커밋하지 않는다
 assets/bgm/*
