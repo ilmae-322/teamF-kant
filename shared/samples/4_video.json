@@ -1,9 +1,0 @@
-{
-  "note": "연습용 가상 데이터",
-  "product_id": "0000000001",
-  "video_version": 1,
-  "plan_version": 1,
-  "request_id": "example-request-id",
-  "video_status": "completed",
-  "preview_url": "https://example.com/preview.mp4"
-}
