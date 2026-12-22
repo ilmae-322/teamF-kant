@@ -21,9 +21,11 @@ Thumbs.db
 data/snapshots/*
 !data/snapshots/README.md
 
-# 영상 폴더는 대본과 정보만 커밋하고 이미지·음성·영상은 제외한다
-episodes/**/assets/
-episodes/**/output/
+# 내 컴퓨터의 연습용 시트와 만든 영상
+data/local/
+/output/
+
+# 음악과 글꼴은 라이선스 때문에 커밋하지 않는다
 assets/bgm/*
 !assets/bgm/README.md
 assets/fonts/*
