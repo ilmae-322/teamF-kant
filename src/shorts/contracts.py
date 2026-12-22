@@ -26,6 +26,11 @@ REJECTED = "거절"
 Row = dict[str, Any]
 
 
+class ProductLink(TypedDict):  # 베스트 목록에서 정리한 상품 하나
+    name: str
+    url: str
+
+
 class Fact(TypedDict):
     id: str  # F1, F2 ...
     item: str  # 재질, 크기 ...
