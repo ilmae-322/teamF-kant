@@ -1,0 +1,182 @@
+{
+  "id": "TFVideoDraft05V1",
+  "name": "D · WF05 · check-video-status [MOCK]",
+  "active": false,
+  "nodes": [
+    {
+      "id": "6d9c4c2e-755a-4c3e-bb05-000000000001",
+      "name": "직접 테스트",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "6d9c4c2e-755a-4c3e-bb05-000000000002",
+      "name": "가상 상품 예시",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -410,
+        0
+      ],
+      "parameters": {
+        "jsCode": "return [{json:{body:{\n  \"job_id\": \"demo-01\",\n  \"operation_id\": \"demo-01:video:1\",\n  \"mode\": \"mock\",\n  \"provider_task_id\": \"mock:demo-01:video:1\",\n  \"video_version\": 1\n}}}];"
+      }
+    },
+    {
+      "id": "6d9c4c2e-755a-4c3e-bb05-000000000003",
+      "name": "POST check-video-status",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -410,
+        210
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "check-video-status",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "6d9c4c2e-755a-4c3e-bb05-000000000003"
+    },
+    {
+      "id": "6d9c4c2e-755a-4c3e-bb05-000000000004",
+      "name": "작업 ID와 버전 검사",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -100,
+        85
+      ],
+      "parameters": {
+        "jsCode": "const b=$input.first().json.body ?? {};\nconst op=b.operation_id;\nconst reply=(payload)=>[{json:{operation_id:op??null,...payload}}];\nconst fail=(code)=>reply({ok:false,error:{code,message:'요청 조건 또는 연결 설정을 확인하세요.',retryable:false}});\nif(b.mode!=='mock')return fail('LIVE_DISABLED');\nif(typeof b.job_id!=='string'||!b.job_id||typeof op!=='string'||!op.startsWith(b.job_id+':'))return fail('INVALID_INPUT');\nconst valid=v=>Number.isSafeInteger(v)&&v>0;\nconst approved=(a,stage)=>a?.stage===stage&&a.action==='approve'&&a.job_id===b.job_id&&!!a.actor_id&&/^[a-f0-9]{64}$/.test(a.target_hash);\nif(!valid(b.video_version)||op!==b.job_id+':video:'+b.video_version||b.provider_task_id!=='mock:'+op)return fail('TASK_MISMATCH');\nconst status=b.mock_status??'COMPLETED';\nif(!['PROCESSING','FAILED','UNKNOWN','COMPLETED'].includes(status))return fail('INVALID_STATUS');\nconst data={provider_task_id:b.provider_task_id,status,video_version:b.video_version};\nif(status==='COMPLETED')Object.assign(data,{artifact_ref:'mock/approved-v'+b.video_version+'.mp4',video_sha256:'a'.repeat(64)});\nreturn reply({ok:true,data});"
+      }
+    },
+    {
+      "id": "6d9c4c2e-755a-4c3e-bb05-000000000005",
+      "name": "결과 반환",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        210,
+        85
+      ],
+      "parameters": {
+        "respondWith": "firstIncomingItem",
+        "options": {}
+      }
+    },
+    {
+      "id": "6d9c4c2e-755a-4c3e-bb05-000000000006",
+      "name": "테스트 안내",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -720,
+        -260
+      ],
+      "parameters": {
+        "content": "## WF05  ·  영상 상태 조회\n직접 테스트 → 샘플 실행  |  외부 요청·비용 없음\nWebhook은 Header Auth 지정 필요. mock 외 모드는 차단합니다.\n매 호출 한 번만 조회합니다. 대기는 LangGraph에서 처리합니다.",
+        "width": 1130,
+        "height": 195,
+        "color": 4
+      }
+    },
+    {
+      "id": "6d9c4c2e-755a-4c3e-bb05-000000000007",
+      "name": "통합 안내",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -720,
+        440
+      ],
+      "parameters": {
+        "content": "## 실연동 준비용 · 미연결\nMCP 로그인 후 상태 조회 도구와 반환 형식을 확인하세요. 새 생성 요청은 보내지 않습니다.",
+        "height": 130,
+        "width": 1130,
+        "color": 3
+      }
+    },
+    {
+      "id": "6d9c4c2e-755a-4c3e-bb05-000000000008",
+      "name": "Higgsfield 조회 도구 설정",
+      "type": "@n8n/n8n-nodes-langchain.mcpClient",
+      "typeVersion": 1.1,
+      "position": [
+        -110,
+        640
+      ],
+      "parameters": {
+        "endpointUrl": "https://mcp.higgsfield.ai/mcp",
+        "authentication": "mcpOAuth2Api",
+        "tool": {
+          "__rl": true,
+          "mode": "list",
+          "value": "job_status"
+        },
+        "inputMode": "json",
+        "jsonInput": "={{ JSON.stringify($json.tool_input) }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "직접 테스트": {
+      "main": [
+        [
+          {
+            "node": "가상 상품 예시",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "가상 상품 예시": {
+      "main": [
+        [
+          {
+            "node": "작업 ID와 버전 검사",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "작업 ID와 버전 검사": {
+      "main": [
+        [
+          {
+            "node": "결과 반환",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST check-video-status": {
+      "main": [
+        [
+          {
+            "node": "작업 ID와 버전 검사",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  }
+}

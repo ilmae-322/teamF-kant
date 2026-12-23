@@ -1,5 +1,7 @@
 # video · D 담당
 
+**채택한 연동 방식** — [n8n과 Higgsfield MCP를 사용하는 영상 제작 흐름](../../docs/video-mcp.md). 아래 직접 API 인증과 상태 매핑은 이전 대안이다. MCP 도구 이름과 응답 형식은 연결 시험 후 확정한다.
+
 상태: 구현 대기. 계약은 [`interfaces.md`](../../docs/interfaces.md)와 [`schemas.py`](../shared/schemas.py)를 따른다.
 
 ## 만들 것

@@ -13,8 +13,9 @@ class WorkflowState(TypedDict, total=False):
     candidates: list[dict[str, Any]]
     selected_product: dict[str, Any]
     verified_features: list[dict[str, Any]]
+    verified_images: list[dict[str, Any]]
     review_id: str
-    review_stage: Literal["product", "script", "video"]
+    review_stage: Literal["product", "analysis", "script", "video"]
     review_target_hash: str
     decision: dict[str, Any]
     feedback: str
@@ -30,5 +31,6 @@ class WorkflowState(TypedDict, total=False):
     poll_deadline_at: str
     revision_count: int
     reselection_count: int
+    analysis_attempt_count: int
     video_attempt_count: int
     error_code: str
