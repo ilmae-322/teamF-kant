@@ -1,0 +1,194 @@
+{
+  "name": "WF01 save-products",
+  "nodes": [
+    {
+      "name": "Input",
+      "id": "3eb028e6-a8fa-5772-b59d-4d1624c68d14",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "save-products",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "3eb028e6-a8fa-5772-b59d-4d1624c68d14"
+    },
+    {
+      "name": "Read",
+      "id": "0e0426ef-9fe5-5360-aa5a-f0cee6ff71d7",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_TEST_SHEET_ID/values/Products!A:U",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "name": "Plan",
+      "id": "03fdeed8-49cc-5078-b202-44871a637c08",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "jsCode": "\nconst b=$('Input').first().json.body;\nconst rows=$input.first().json.values || [];\nconst columns=[\"row_key\", \"job_id\", \"product_id\", \"rank\", \"name\", \"price_krw\", \"option_label\", \"product_url\", \"source_url\", \"image_url\", \"collected_at\", \"mode\", \"status\", \"script_version\", \"video_version\", \"drive_url\", \"day\", \"previous_rank\", \"delta\", \"streak\", \"score\"];\nconst check=(test)=>{if(!test)throw Error('Invalid operation or sheet state')};\ncheck(JSON.stringify(rows[0])===JSON.stringify(columns));\ncheck(/^[A-Za-z0-9_-]{1,128}$/.test(b.job_id||'') && ['mock','manual','live'].includes(b.mode));\ncheck(b.operation_id && b.operation_id.startsWith(b.job_id+':'));\nconst indexes=new Map();\nrows.slice(1).forEach((row,i)=>{check(row[0] && !indexes.has(row[0]));indexes.set(row[0],i+1)});\nconst success=data=>[{json:{ok:true,operation_id:b.operation_id,data}}];\n\ncheck(Array.isArray(b.products) && b.products.length>0 && b.products.length<=100);\ncheck(b.ranking===undefined || (Array.isArray(b.ranking) && b.products.length===b.ranking.length));\nconst batch=new Set();\nconst changes=b.products.map((p,i)=>{\n const key=b.job_id+':'+p.product_id, r=b.ranking===undefined ? {product_id:p.product_id,rank:p.rank} : b.ranking[i];\n check(p.product_id && !batch.has(key) && r.product_id===p.product_id && r.rank===p.rank);\n batch.add(key);\n const line=[key,b.job_id,p.product_id,p.rank,p.name,p.price_krw,p.option_label,p.product_url,p.source_url,p.image_url,p.collected_at,b.mode,'SAVED','','','',r.day,r.previous_rank,r.delta,r.streak,r.score].map(v=>v==null?'':String(v));\n const idx=indexes.get(key)??indexes.size+1;\n if(indexes.has(key)){\n    check(line.every((v,j)=>(j>=12 && j<=15)||v===(rows[idx][j]??'')));\n    for(let j=12;j<=15;j++)line[j]=rows[idx][j]??'';\n }\n indexes.set(key,idx);\n return {range:'Products!A'+(idx+1)+':U'+(idx+1),values:[line]};\n});\nreturn [{json:{valueInputOption:'RAW',data:changes}}];"
+      }
+    },
+    {
+      "name": "Write",
+      "id": "1f50d0c9-b421-51ef-93b5-086e6a455321",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_TEST_SHEET_ID/values:batchUpdate",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "options": {
+          "timeout": 15000
+        },
+        "method": "POST",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json }}"
+      }
+    },
+    {
+      "name": "Readback",
+      "id": "e8e01ad9-7dc0-5df2-8ce1-2ddb34703579",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_TEST_SHEET_ID/values/Products!A:U",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "name": "Result",
+      "id": "2d877bb2-2198-5429-80f5-6102d3899c64",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "jsCode": "\nconst b=$('Input').first().json.body;\nconst rows=$input.first().json.values || [];\nconst columns=[\"row_key\", \"job_id\", \"product_id\", \"rank\", \"name\", \"price_krw\", \"option_label\", \"product_url\", \"source_url\", \"image_url\", \"collected_at\", \"mode\", \"status\", \"script_version\", \"video_version\", \"drive_url\", \"day\", \"previous_rank\", \"delta\", \"streak\", \"score\"];\nconst check=(test)=>{if(!test)throw Error('Invalid operation or sheet state')};\ncheck(JSON.stringify(rows[0])===JSON.stringify(columns));\ncheck(/^[A-Za-z0-9_-]{1,128}$/.test(b.job_id||'') && ['mock','manual','live'].includes(b.mode));\ncheck(b.operation_id && b.operation_id.startsWith(b.job_id+':'));\nconst indexes=new Map();\nrows.slice(1).forEach((row,i)=>{check(row[0] && !indexes.has(row[0]));indexes.set(row[0],i+1)});\nconst success=data=>[{json:{ok:true,operation_id:b.operation_id,data}}];\n\ncheck(Array.isArray(b.products) && b.products.length>0 && b.products.length<=100);\ncheck(b.ranking===undefined || (Array.isArray(b.ranking) && b.products.length===b.ranking.length));\nconst batch=new Set();\nconst changes=b.products.map((p,i)=>{\n const key=b.job_id+':'+p.product_id, r=b.ranking===undefined ? {product_id:p.product_id,rank:p.rank} : b.ranking[i];\n check(p.product_id && !batch.has(key) && r.product_id===p.product_id && r.rank===p.rank);\n batch.add(key);\n const line=[key,b.job_id,p.product_id,p.rank,p.name,p.price_krw,p.option_label,p.product_url,p.source_url,p.image_url,p.collected_at,b.mode,'SAVED','','','',r.day,r.previous_rank,r.delta,r.streak,r.score].map(v=>v==null?'':String(v));\n const idx=indexes.get(key)??indexes.size+1;\n if(indexes.has(key)){\n    check(line.every((v,j)=>(j>=12 && j<=15)||v===(rows[idx][j]??'')));\n    for(let j=12;j<=15;j++)line[j]=rows[idx][j]??'';\n }\n indexes.set(key,idx);\n return {range:'Products!A'+(idx+1)+':U'+(idx+1),values:[line]};\n});\n\nconst expected=$('Plan').first().json.data;\ncheck(expected.length===changes.length);\nfor(let i=0;i<changes.length;i++){\n const change=changes[i],idx=indexes.get(change.values[0][0]);\n check(change.range===expected[i].range);\n check(change.values[0].every((v,j)=>v===(rows[idx]?.[j+0]??'')));\n}\nreturn success({saved_count:changes.length});"
+      }
+    },
+    {
+      "name": "Respond",
+      "id": "1056a3f6-a816-57a3-ac7f-cad8a20dfa46",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1320,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Input": {
+      "main": [
+        [
+          {
+            "node": "Read",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read": {
+      "main": [
+        [
+          {
+            "node": "Plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan": {
+      "main": [
+        [
+          {
+            "node": "Write",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write": {
+      "main": [
+        [
+          {
+            "node": "Readback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Readback": {
+      "main": [
+        [
+          {
+            "node": "Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Result": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

@@ -1,0 +1,108 @@
+{
+  "name": "WF02 get-products",
+  "nodes": [
+    {
+      "name": "Input",
+      "id": "27d51c45-d49b-5ae2-8afc-ae2fb14f7673",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "get-products",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "27d51c45-d49b-5ae2-8afc-ae2fb14f7673"
+    },
+    {
+      "name": "Read",
+      "id": "6e04ae07-714e-5d1c-85df-cd09f6788b5a",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_TEST_SHEET_ID/values/Products!A:U",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "name": "Result",
+      "id": "45fbff9b-7424-5abf-a116-7d94c5b46638",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "jsCode": "\nconst b=$('Input').first().json.body;\nconst rows=$input.first().json.values || [];\nconst columns=[\"row_key\", \"job_id\", \"product_id\", \"rank\", \"name\", \"price_krw\", \"option_label\", \"product_url\", \"source_url\", \"image_url\", \"collected_at\", \"mode\", \"status\", \"script_version\", \"video_version\", \"drive_url\", \"day\", \"previous_rank\", \"delta\", \"streak\", \"score\"];\nconst check=(test)=>{if(!test)throw Error('Invalid operation or sheet state')};\ncheck(JSON.stringify(rows[0])===JSON.stringify(columns));\ncheck(/^[A-Za-z0-9_-]{1,128}$/.test(b.job_id||'') && ['mock','manual','live'].includes(b.mode));\ncheck(b.operation_id && b.operation_id.startsWith(b.job_id+':'));\nconst indexes=new Map();\nrows.slice(1).forEach((row,i)=>{check(row[0] && !indexes.has(row[0]));indexes.set(row[0],i+1)});\nconst success=data=>[{json:{ok:true,operation_id:b.operation_id,data}}];\n\nreturn success({products:rows.slice(1).filter(r=>r[1]===b.job_id&&r[11]===b.mode).map(r=>({\n product_id:r[2],rank:Number(r[3]),name:r[4],price_krw:r[5]?Number(r[5]):null,option_label:r[6]||null,\n product_url:r[7],source_url:r[8],image_url:r[9]||null,collected_at:r[10]}))});\n"
+      }
+    },
+    {
+      "name": "Respond",
+      "id": "4fc66aee-d03b-56dc-a3ae-8668410867c7",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Input": {
+      "main": [
+        [
+          {
+            "node": "Read",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read": {
+      "main": [
+        [
+          {
+            "node": "Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Result": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
