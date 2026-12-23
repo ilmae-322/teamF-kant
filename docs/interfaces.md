@@ -7,13 +7,13 @@
 | 제공→수신 | 계약 | 필수 핵심 |
 |---|---|---|
 | A→C | list[Product] | product_id, rank, name, price_krw(null 가능), product_url, source_url, collected_at |
-| A→B (C 제어) | ProductDetail | product, evidence 목록: 근거 ID, 실제 발췌 문구, 자료 유형/위치, 원본 URL, 캡처 시각 |
+| A→B (C 제어) | ProductDetail | product, evidence 목록, images 목록: 이미지 ID/URL와 연결 근거 |
 | B→A/C | Candidate | detail, features, ad_fit_score, reason |
-| C→B | Product + list[VerifiedFeature] | 사람에게 확인된 feature_id + approval_id/actor/time |
+| C→B | Product + list[VerifiedFeature] + list[VerifiedImage] | HITL2에서 사람에게 확인된 특징·이미지 ID + approval_id/actor/time |
 | B→C | AdScript | product_id, version, target, hook, script, used_feature_ids, scenes, video_prompt, 영상 규격, reference_image_url, provider_model, cost_limit_krw |
 | C→D | VideoRequest | job_id, operation_id, video_version, ApprovedScript, reference_image_url |
 | D→C | VideoResult | operation_id, provider_task_id, video_version, status, 완료본 파일 참조/sha256 |
-| C→D | 3차 ApprovalRecord + VideoResult | 확인한 영상 버전 및 파일 해시와 일치해야 함 |
+| C→D | HITL4 ApprovalRecord + VideoResult | 확인한 영상 버전 및 파일 해시와 일치해야 함 |
 | D→A/C | FinalResult | drive_file_id, drive_url, job_id, product_id, script_version, video_version |
 
 B는 사람의 승인 전 ExtractedFeature를 VerifiedFeature라고 부르지 않는다. 후보 IDs와 특징 IDs는 한 검토 대상에서 유일해야 한다. C가 승인 직전에 스냅샷을 불변화한다.
@@ -54,7 +54,7 @@ B는 사람의 승인 전 ExtractedFeature를 VerifiedFeature라고 부르지 �
 | GET /jobs/{job_id}/result | 로그인 사용자 | FinalResult 또는 아직 미완료 |
 | POST /jobs/{job_id}/cancel | request_id, 이유 | 취소 요청; 이미 의뢰한 외부 영상은 자동 환불/취소된다고 가정하지 않음 |
 
-공통 검토 endpoint 하나로 3단계 모두 처리. UI의 A/B/D가 동일한 GET review와 POST review 규격 사용.
+공통 검토 endpoint 하나로 4단계 모두 처리. UI의 A/B/D가 동일한 GET review와 POST review 규격 사용.
 
 ```json
 {
@@ -68,9 +68,10 @@ B는 사람의 승인 전 ExtractedFeature를 VerifiedFeature라고 부르지 �
 }
 ```
 
-- 1차: approve / reselect / cancel. approve에 상품 ID와 feature_ids 필요.
-- 2차: approve / revise / cancel. revise는 feedback 필수.
-- 3차: approve / revise / cancel. revise는 feedback과 추가 비용 확인 후 2차 재승인으로 돌아감.
+- HITL1 product: approve / reselect / cancel. approve는 상품 ID만 확정한다. feature_ids 포함 실행 요청은 거부한다.
+- 분석(HITL2): approve / reanalyze / cancel. approve는 feature_ids와 선택적 image_ids를 받고, reanalyze는 feedback 필수다.
+- HITL3 script: approve / revise / cancel. revise는 feedback 필수.
+- HITL4 video: approve / revise / cancel. revise는 feedback과 함께 HITL3 대본 재승인으로 돌아감. 실제 비용 재승인 연동은 미구현.
 - 401 인증 실패, 403 권한 없음, 404 접근 가능한 리소스 없음, 409 이전 review 또는 target_hash 불일치 / 요청 ID 충돌, 422 잘못된 입력.
 - 모든 변경 API는 서버가 인증된 사용자 ID를 기록. 서버에서 넘어갈 수 있는 상태만 허용한다. job별 동일 시점 실행 하나를 보장. token은 서버 측 검증 후 사용, n8n 승인 대체 금지.
 
