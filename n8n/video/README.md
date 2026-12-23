@@ -6,7 +6,7 @@
 
 [WF05-dev.json](WF05-dev.json)의 웹훅 경로는 `check-video-status-dev`다. WF04가 반환한 `provider_task_id`를 받아 `job_status`의 `jobId`로 넘긴다. n8n에서 개발 웹훅에 Header Auth, 조회 노드에 Higgsfield OAuth2 자격증명을 지정한다. 생성이나 반복 조회는 이 흐름에 포함하지 않는다.
 
-아직 실제 작업 ID로 응답 형식을 대조하기 전이다. 확인되지 않은 응답은 `UNKNOWN`으로 반환한다. 공급자가 완료를 반환해도 파일과 해시를 확보하기 전에는 `ARTIFACT_NOT_VERIFIED`를 반환한다. 이 경우 LangGraph에서 검토로 넘기며 생성 요청을 반복하지 않는다.
+n8n Cloud에서 두 번째 청소기 영상의 작업 ID를 넣어 WF05의 `job_status` 노드를 실제 호출했다. 응답의 `structuredContent.generation`에서 일치하는 `id`, `status: completed`, `results.rawUrl`, `payment.credits: 24`를 확인했다. 개발용 JSON은 이 응답 구조를 읽되 공급자가 완료를 반환해도 파일과 해시를 확보하기 전에는 `ARTIFACT_NOT_VERIFIED`를 반환한다. 확인되지 않은 응답은 `UNKNOWN`으로 분류하고 생성 요청을 반복하지 않는다. LangGraph에서 개발 웹훅을 호출하는 통합 시험은 아직 진행 전이다.
 
 ## WF04 개발 버전
 
