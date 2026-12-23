@@ -105,13 +105,46 @@ class LiveSaveTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             service.compensate_save(result, "Sheets 기록 실패")
 
-    def test_mock_mode_never_calls_compensation(self):
+    def test_mock_save_result_never_calls_compensation(self):
         n8n = FakeN8n(saved)
-        result = FinalResult.model_validate({k: v for k, v in saved({"job_id": JOB, "product_id": "P",
-                                                                      "script_version": 1}).items()
-                                             if k in FinalResult.model_fields})
+        result = FinalResult(job_id=JOB, product_id="P", script_version=1, video_version=1,
+                             drive_file_id="mock-drive-1", drive_url="https://example.com/mock-drive/x/1")
         self.assertEqual(MockN8nVideoService(n8n).compensate_save(result, "test"), "COMPENSATED")
         self.assertEqual(n8n.calls, [])
+
+
+class LangGraphCallsAsIsTest(unittest.TestCase):
+    """LangGraph는 모드를 정하지 않고 기본 서비스로 save_video만 부른다. 영상이 정한다."""
+
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.root = Path(self.directory.name)
+
+    def tearDown(self):
+        self.directory.cleanup()
+
+    def test_mock_video_gets_mock_save(self):
+        n8n = FakeN8n(lambda p: {"job_id": JOB, "product_id": "MOCK-P001", "script_version": 2,
+                                 "video_version": 1, "drive_file_id": "mock:x", "drive_url": "https://example.invalid/m"})
+        mock_video = video().model_copy(update={"artifact_ref": "mock/approved-v1.mp4"})
+        MockN8nVideoService(n8n, artifact_root=self.root).save_video(JOB, mock_video, approval(), script())
+        path, payload = n8n.calls[0]
+        self.assertEqual((path, payload["mode"]), ("save-video", "mock"))
+        self.assertNotIn("file_base64", payload)
+
+    def test_real_video_gets_real_save_without_any_mode_setting(self):
+        (self.root / f"{DIGEST}.mp4").write_bytes(VIDEO)
+        n8n = FakeN8n(saved)
+        service = MockN8nVideoService(n8n, artifact_root=self.root)  # default arguments
+        result = service.save_video(JOB, video(), approval(), script(), product_name="접이식 텀블러")
+        path, payload = n8n.calls[0]
+        self.assertEqual((path, payload["mode"]), ("save-video", "live"))
+        self.assertEqual(base64.b64decode(payload["file_base64"]), VIDEO)
+        # A real save is compensated for real, even from a default service.
+        service.call = FakeN8n(lambda p: {"job_id": JOB, "video_version": 1, "status": "COMPENSATED",
+                                          "trashed": ["video", "info"], "failed": []})
+        self.assertEqual(service.compensate_save(result, "Sheets 기록 실패"), "COMPENSATED")
+        self.assertEqual(service.call.calls[0][1]["action"], "compensate")
 
 
 def wf05(status="UNKNOWN", url="https://cdn.higgsfield.ai/out/v.mp4"):
@@ -193,10 +226,11 @@ class FetchForReviewTest(unittest.TestCase):
         self.assertEqual([path for path, _ in n8n.calls], ["check-video-status", "check-video-status"])
         self.assertEqual(self.leftovers(), [])
 
-    def test_processing_and_mock_mode_do_not_download(self):
+    def test_no_result_url_means_no_download(self):
         self.assertEqual(self.check(self.service(lambda r: httpx.Response(200), wf05("PROCESSING"))).status,
                          "PROCESSING")
-        mock = self.check(self.service(lambda r: httpx.Response(200, content=VIDEO), mode="mock"))
+        # Mock WF05 never sends a result URL, so a default (mock) service downloads nothing.
+        mock = self.check(self.service(lambda r: httpx.Response(200, content=VIDEO), wf05(url=None), mode="mock"))
         self.assertEqual(mock.error_code, "ARTIFACT_NOT_VERIFIED")
         self.assertEqual(self.requests, [])
 

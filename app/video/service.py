@@ -1,8 +1,10 @@
 """D의 n8n 영상 서비스.
 
-`mode="mock"`은 계약 리허설이며 실제 영상이나 Drive 파일을 만들지 않는다.
-`mode="live"`는 완성 영상 내려받기(WF05 이후), 저장(WF06), 보상을 실제로 한다.
-WF04 실제 제출은 n8n 쪽에서 잠겨 있다.
+실제로 할지 모의로 할지는 데이터가 정한다. LangGraph는 모드를 몰라도 된다.
+- 상태 조회: WF05가 완성 영상 주소를 주면 내려받아 HITL 4 검수 파일로 만든다.
+- 저장: 영상이 검수 파일(internal://hitl4/<sha256>.mp4)이면 실제 Drive 저장, 아니면 모의 저장.
+- 보상: 실제로 저장한 결과면 Drive 휴지통으로, 모의 결과면 아무것도 호출하지 않는다.
+`mode`는 WF04·WF05 요청에 실어 보내는 값일 뿐이다. WF04 실제 제출은 n8n 쪽에서 잠겨 있다.
 """
 import base64
 import hashlib
@@ -73,7 +75,7 @@ class MockN8nVideoService:
         result = VideoResult(operation_id=operation_id, **data)
         if (result.provider_task_id, result.video_version) != (provider_task_id, video_version):
             raise ValueError("조회 결과가 다른 영상입니다.")
-        if self.mode == "live" and result.error_code == "ARTIFACT_NOT_VERIFIED" and result_url:
+        if result.error_code == "ARTIFACT_NOT_VERIFIED" and result_url:
             return self._fetch_for_review(job_id, result, result_url)
         return result
 
@@ -100,28 +102,29 @@ class MockN8nVideoService:
 
     def save_video(self, job_id: str, video: VideoResult, approval: ApprovalRecord,
                    approved_script: AdScript, *, product_name: str | None = None) -> FinalResult:
-        """HITL 4 승인본을 저장한다. product_name은 C가 selected_product.name을 넘긴다."""
+        """HITL 4 승인본을 저장한다. product_name은 LangGraph가 selected_product.name을 넘긴다."""
         if (video.status != "COMPLETED"
                 or video.operation_id != video_operation_id(job_id, video.video_version)
                 or (approval.job_id, approval.stage, approval.action, approval.target_hash)
                 != (job_id, "video", "approve", video.video_sha256)):
             raise ValueError("완성 영상과 일치하는 보관 승인이 필요합니다.")
         op = f"{job_id}:save:{video.video_version}"
-        if self.mode == "live":
+        real = self._is_real(video)
+        if real:
             data = self.call("save-video", save_payload(
                 job_id=job_id, video=video, approval=approval, product_id=approved_script.product_id,
                 script_version=approved_script.version, product_name=product_name,
                 video_bytes=self._approved_bytes(video)))
         else:
-            data = self._send("save-video", job_id, op, video=video.model_dump(mode="json"),
-                              approval=approval.model_dump(mode="json"),
-                              product_id=approved_script.product_id,
-                              script_version=approved_script.version)
+            data = self.call("save-video", dict(
+                job_id=job_id, operation_id=op, mode="mock", video=video.model_dump(mode="json"),
+                approval=approval.model_dump(mode="json"), product_id=approved_script.product_id,
+                script_version=approved_script.version))
         result = FinalResult.model_validate({k: data.get(k) for k in FINAL_FIELDS})
         if (result.job_id, result.product_id, result.script_version, result.video_version) != (
                 job_id, approved_script.product_id, approved_script.version, video.video_version):
             raise ValueError("저장 결과 불일치")
-        if self.mode == "live":
+        if real:
             self._write_receipt(op, data)
         return result
 
@@ -129,11 +132,11 @@ class MockN8nVideoService:
         """저장한 영상과 정보 파일을 Drive 휴지통으로 옮긴다.
 
         반환값: COMPENSATED(모두 이동) 또는 MANUAL_REQUIRED(사람 확인 필요).
-        자동으로 다시 시도하지 않는다. mock은 외부 파일이 없으므로 호출 없이 COMPENSATED.
+        자동으로 다시 시도하지 않는다. 모의 저장 결과는 외부 파일이 없으므로 호출 없이 COMPENSATED.
         """
-        if self.mode == "mock":
-            return "COMPENSATED"
         receipt = self._read_receipt(f"{result.job_id}:save:{result.video_version}")
+        if receipt is None and not str(result.drive_url).startswith("https://drive.google.com/"):
+            return "COMPENSATED"
         if receipt is not None and receipt.get("drive_file_id") != result.drive_file_id:
             raise ValueError("저장 영수증과 보상 대상이 다릅니다.")
         op = f"{result.job_id}:compensate:{result.video_version}"
@@ -146,7 +149,11 @@ class MockN8nVideoService:
             raise ValueError("보상 결과 불일치")
         return status
 
-    # -- live 전용: 승인 파일과 저장 영수증 --
+    # -- 실제 저장 전용: 승인 파일과 저장 영수증 --
+
+    @staticmethod
+    def _is_real(video: VideoResult) -> bool:
+        return bool(video.video_sha256) and video.artifact_ref == f"{PREFIX}{video.video_sha256}.mp4"
 
     def _approved_bytes(self, video: VideoResult) -> bytes:
         digest = video.video_sha256 or ""

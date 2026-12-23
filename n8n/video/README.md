@@ -1,5 +1,19 @@
 # D · 로컬 n8n 영상 워크플로우
 
+## WF06 운영 경로 (save-video)
+
+[WF06.json](WF06.json)은 LangGraph가 부르는 운영 경로 `save-video` 하나로 모의 저장과 실제 저장을 함께 받는다.
+
+| 요청 | 가는 곳 |
+|---|---|
+| `mode: "mock"` | 기존 모의 저장 (외부 호출 없음) |
+| `mode: "live"` | 실제 Drive 저장 → 재조회 해시 대조 → 크레딧 조회 → 영상 정보 파일 |
+| `mode: "live"`, `action: "compensate"` | 저장한 파일을 Drive 휴지통으로 |
+
+- 실제 저장 노드는 [WF06-dev.json](WF06-dev.json)과 똑같다. 수정은 WF06-dev에서 하고 `python n8n/video/build_wf06.py`로 WF06.json을 다시 만든다. `tests/video_wf06_prod.cjs`가 두 파일이 어긋나면 실패한다.
+- 실패한 실행은 n8n 실행 기록에 남긴다(`saveDataErrorExecution: all`). 이전 WF06-dev는 성공·실패 모두 남기지 않았다.
+- 켜기 전 순서: 자격증명(Webhook Header Auth, Drive 노드 4개, Higgsfield)과 'kant f' 폴더 ID 지정 → WF06-dev 테스트 주소로 실제 업로드 1회 확인 → WF06 켜기. `save-video` 경로는 이 워크플로우 하나만 켠다.
+
 ## 완성 영상 → HITL 4 (WF05 이후)
 
 n8n은 영상 파일을 보관하지 않는다. Higgsfield가 완료를 알리면 WF05-dev는 `ARTIFACT_NOT_VERIFIED`와 함께 결과 주소(`result_url`, `results.rawUrl`)를 돌려준다. D의 `get_video_status`(`mode="live"`)가 이어서:

@@ -19,6 +19,27 @@
 
 API 검증에는 `WORKFLOW_DB_PATH=artifacts/hitl4/preview.db`를 사용한다. 인증된 `GET /jobs/{job_id}/review/video`는 현재 HITL 4의 영상·버전·해시가 일치할 때 MP4를 반환한다. 파일 또는 검토 대상이 바뀌면 재생을 차단한다.
 
+## LangGraph 연결 (C · LangGraph 담당에게)
+
+HITL 4 승인 뒤 `save_video`만 부르면 된다. 모드를 정할 필요는 없다. 영상이 실제 검수 파일이면 'kant f' Drive에 실제로 저장되고, 모의 영상이면 모의 저장이 된다.
+
+`app/orchestration/mock_workflow.py`의 `_video()` approve 분기에서 직접 만드는 `FinalResult(... mock-drive ...)` 대신:
+
+```python
+from app.video.service import MockN8nVideoService
+
+video_service = MockN8nVideoService()          # 기본값 그대로
+result = video_service.save_video(
+    job_id, video, approval_record, approved.script,
+    product_name=payload["selected_product"]["name"],   # 선택. 없으면 정보 파일에 "기록 없음"
+)
+```
+
+- `approval_record`는 HITL 4 승인 기록(`stage="video"`, `action="approve"`, `target_hash = video.video_sha256`)이다.
+- 저장 뒤 단계(Sheets 기록 등)가 실패하면 `video_service.compensate_save(result, reason)`을 부른다. 반환값은 `COMPENSATED` 또는 `MANUAL_REQUIRED`이다. `JobStatus`에 `COMPENSATED`를 넣을지는 팀 협의가 필요하다.
+- 영상이 실제 파일이 되려면 상태 조회도 `video_service.get_video_status(...)`를 거쳐야 한다. 완성 영상을 내려받아 HITL 4 검수 파일로 만드는 곳이 여기다.
+- 환경 변수: `N8N_URL`, `N8N_TOKEN`(기존), `VIDEO_ARTIFACT_ROOT`, `VIDEO_RESULT_HOSTS`
+
 ## 만들 것
 
 [`VideoService`](../shared/interfaces.py)의 함수 세 개와 n8n workflow 세 개, 승인 화면 하나다.
