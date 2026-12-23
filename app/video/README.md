@@ -4,6 +4,15 @@
 
 상태: 구현 대기. 계약은 [`interfaces.md`](../../docs/interfaces.md)와 [`schemas.py`](../shared/schemas.py)를 따른다.
 
+공통 계약 v0.2에서 D의 진입점은 **HITL 3 대본·콘티·영상 프롬프트 승인**이다. `VideoRequest`로 승인된 대본과 상품 참조 이미지 URL을 받는다. 결과를 미리보고 크레딧을 기록한 뒤 **HITL 4 최종 영상 승인**을 거쳐 Drive에 보관한다. 수정 요청이 오면 C가 대본·프롬프트 수정과 재승인 흐름으로 돌려보낸다. 승인본의 Drive 정보는 `FinalResult`로 넘기며, Sheets 결과 기록과 Slack 통지는 후속 단계에서 처리한다.
+
+| 위치 | 작업 범위 |
+|---|---|
+| `app/video/service.py` | 공통 계약을 따르는 모의 영상 서비스 |
+| `n8n/video/` | WF04 제출, WF05 조회, WF06 저장 및 개발용 템플릿 |
+| `prompts/` | 테스트에 사용한 영상 프롬프트 |
+| `ui/video_review.py` | 구현 예정인 영상 미리보기 및 HITL 4 화면 |
+
 ## 만들 것
 
 [`VideoService`](../shared/interfaces.py)의 함수 세 개와 n8n workflow 세 개, 승인 화면 하나다.
@@ -12,7 +21,7 @@
 |---|---|---|
 | `submit_video` | WF04 `generate-video` | `VideoRequest` → 작업 ID가 있는 `VideoResult` |
 | `get_video_status` | WF05 `check-video-status` | 작업 ID → 상태. **한 번만 조회하고 응답** |
-| `save_video` | WF06 `save-video` | 3차 승인된 영상 → `FinalResult` (Drive 주소) |
+| `save_video` | WF06 `save-video` | HITL 4 승인 영상 → `FinalResult` (Drive 주소) |
 
 화면은 `ui/video_review.py`다. 기다리기와 반복 조회, 승인 처리는 C의 LangGraph가 맡으므로 n8n에 Wait 반복이나 승인을 넣지 않는다.
 
@@ -20,7 +29,7 @@
 
 - 영상 요청은 자동으로 다시 보내지 않는다. 응답을 못 받으면 새로 만들지 말고 `UNKNOWN`으로 돌려준다.
 - 완성 영상은 임시 저장하고 SHA-256을 계산해야 `COMPLETED`가 될 수 있다.
-- 3차 승인 전에는 Drive에 최종 저장하지 않는다.
+- HITL 4 승인 전에는 최종 영상 파일을 임시 보관한다.
 - 저장에 실패하면 영상을 다시 만들지 말고 저장만 다시 확인한다.
 
 ## 힉스필드 API에 맞추기 (제안)
@@ -49,7 +58,7 @@
 - 상품이 소개되는 3~8초와 마지막 17~20초에 보여준다.
 - 자막과 광고 표시를 가리지 않는다. 유튜브에 올릴 때는 채널 이름과 버튼에 가리지 않는지 휴대폰에서 확인한다.
 - 사진은 AI가 만든 그림이 아니라 **실제 상품 사진**을 쓴다. 직접 찍었거나 사용 허락을 받은 것만 쓴다.
-- 카드를 합성한 뒤의 파일로 SHA-256을 계산하고 3차 승인을 받는다.
+- 카드를 합성한 뒤의 파일로 SHA-256을 계산하고 HITL 4 승인을 받는다.
 
 **필요한 데이터:** 상품 사진은 `Product.image_url`, 상품 주소는 `Product.product_url`에 있지만 D가 받는 `VideoRequest`에는 없다. 수수료가 붙는 파트너스 링크 칸은 어디에도 없다. A, C와 `product_name`, `product_image_url`, `purchase_url`을 넘겨받는 방법을 정한다.
 
@@ -57,7 +66,7 @@
 
 ## 팀과 정할 것
 
-1. **음성, 한글 자막, 광고 표시를 넣는 단계**가 17단계에 없다. 3차 승인에서 완성본을 보려면 그 전에 넣고 해시를 계산해야 한다.
+1. **음성, 한글 자막, 광고 표시**는 HITL 4 미리보기에 포함한다. 편집을 마친 파일로 해시를 계산한다.
 2. `AdScript`에는 **장면별 자막과 음성 문장 칸이 없다.** 자막을 넣으려면 B, C와 협의한다.
 3. 참조 이미지가 **한 장**(`reference_image_url`)만 들어간다. 상품 모양을 유지하려면 여러 장이 나을 수 있다.
 4. **상품 사진과 구매 링크**를 `VideoRequest`로 받을지 정한다.
