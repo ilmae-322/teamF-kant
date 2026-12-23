@@ -2,11 +2,11 @@
 
 **채택한 연동 방식** — [n8n과 Higgsfield MCP를 사용하는 영상 제작 흐름](../../docs/video-mcp.md). 아래 직접 API 인증과 상태 매핑은 이전 대안이다. MCP 도구 이름과 응답 형식은 연결 시험 후 확정한다.
 
-상태: 구현 대기. 계약은 [`interfaces.md`](https://github.com/ilmae-322/teamF-kant/blob/f5984e8abdb168449080ebdf104079e121e04ab2/docs/interfaces.md)와 [`schemas.py`](https://github.com/ilmae-322/teamF-kant/blob/f5984e8abdb168449080ebdf104079e121e04ab2/app/shared/schemas.py)를 따른다.
+상태: 구현 대기. 계약은 [`interfaces.md`](../../docs/interfaces.md)와 [`schemas.py`](../shared/schemas.py)를 따른다.
 
 ## 만들 것
 
-[`VideoService`](https://github.com/ilmae-322/teamF-kant/blob/f5984e8abdb168449080ebdf104079e121e04ab2/app/shared/interfaces.py)의 함수 세 개와 n8n workflow 세 개, 승인 화면 하나다.
+[`VideoService`](../shared/interfaces.py)의 함수 세 개와 n8n workflow 세 개, 승인 화면 하나다.
 
 | 함수 | n8n | 받는 것 → 돌려주는 것 |
 |---|---|---|
@@ -61,6 +61,6 @@
 2. `AdScript`에는 **장면별 자막과 음성 문장 칸이 없다.** 자막을 넣으려면 B, C와 협의한다.
 3. 참조 이미지가 **한 장**(`reference_image_url`)만 들어간다. 상품 모양을 유지하려면 여러 장이 나을 수 있다.
 4. **상품 사진과 구매 링크**를 `VideoRequest`로 받을지 정한다.
-5. 설계는 영상 생성을 **최초 1회만** 기본 허용한다. [`VIDEO_GUIDE.md`](https://github.com/ilmae-322/teamF-kant/blob/f5984e8abdb168449080ebdf104079e121e04ab2/app/video/VIDEO_GUIDE.md)의 "초안 최대 3개"는 GPT로 품질을 미리 시험할 때의 기준이며 실제 실행에는 적용하지 않는다.
+5. 설계는 영상 생성을 **최초 1회만** 기본 허용한다. [`VIDEO_GUIDE.md`](VIDEO_GUIDE.md)의 "초안 최대 3개"는 GPT로 품질을 미리 시험할 때의 기준이며 실제 실행에는 적용하지 않는다.
 
 참고: [힉스필드 요청 방법](https://docs.higgsfield.ai/docs/quickstart.md), [상태 확인](https://docs.higgsfield.ai/docs/concepts/polling.md)

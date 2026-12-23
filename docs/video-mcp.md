@@ -1,6 +1,6 @@
 # Commerce AI | 영상 제작과 보관
 
-**선택한 방식** — n8n에서 GPT로 승인된 콘티를 영상 지시문으로 변환하고, MCP Client로 Higgsfield 도구를 호출한다. [기존 17단계 설계](https://github.com/ilmae-322/teamF-kant/blob/f5984e8abdb168449080ebdf104079e121e04ab2/docs/architecture.md)의 14단계 연결 방식을 변경한다. 현재는 설계 단계이며 n8n 인증과 생성·조회 도구는 검증 전이다.
+**선택한 방식** — n8n에서 GPT로 승인된 콘티를 영상 지시문으로 변환하고, MCP Client로 Higgsfield 도구를 호출한다. [기존 17단계 설계](architecture.md)의 14단계 연결 방식을 변경한다. 현재는 설계 단계이며 n8n 인증과 생성·조회 도구는 검증 전이다.
 
 ```mermaid
 flowchart TD

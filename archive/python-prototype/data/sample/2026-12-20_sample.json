@@ -1,0 +1,37 @@
+{
+  "collected_on": "2026-12-20",
+  "category": "sample",
+  "source": "sample",
+  "products": [
+    {
+      "rank": 1,
+      "product_id": "SAMPLE-A",
+      "name": "예시 상품 A"
+    },
+    {
+      "rank": 2,
+      "product_id": "SAMPLE-B",
+      "name": "예시 상품 B"
+    },
+    {
+      "rank": 3,
+      "product_id": "SAMPLE-C",
+      "name": "예시 상품 C"
+    },
+    {
+      "rank": 4,
+      "product_id": "SAMPLE-E",
+      "name": "예시 상품 E"
+    },
+    {
+      "rank": 5,
+      "product_id": "SAMPLE-D",
+      "name": "예시 상품 D"
+    },
+    {
+      "rank": 6,
+      "product_id": "SAMPLE-F",
+      "name": "예시 상품 F"
+    }
+  ]
+}
