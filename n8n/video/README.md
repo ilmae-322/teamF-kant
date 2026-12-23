@@ -1,5 +1,24 @@
 # D · 로컬 n8n 영상 워크플로우
 
+## 완성 영상 → HITL 4 (WF05 이후)
+
+n8n은 영상 파일을 보관하지 않는다. Higgsfield가 완료를 알리면 WF05-dev는 `ARTIFACT_NOT_VERIFIED`와 함께 결과 주소(`result_url`, `results.rawUrl`)를 돌려준다. D의 `get_video_status`(`mode="live"`)가 이어서:
+
+1. 주소가 https이고 허용 호스트(`VIDEO_RESULT_HOSTS`, 기본 `higgsfield.ai`와 그 하위 도메인)인지 확인한다. 리다이렉트도 한 번씩 다시 확인한다.
+2. 200 MB까지 임시 파일로 내려받는다.
+3. `register_video`로 MP4인지 확인하고 SHA-256을 계산해 `artifacts/hitl4/<sha256>.mp4`로 둔다.
+4. `COMPLETED`, `artifact_ref = internal://hitl4/<sha256>.mp4`, `video_sha256`을 돌려준다. C는 이 해시를 HITL 4 `target_hash`로 쓰고, 미리보기 API(`GET /jobs/{job_id}/review/video`)가 같은 파일을 재생한다.
+
+실패하면 영상을 다시 만들지 않고 `UNKNOWN`과 오류 코드만 돌려준다. 다음 상태 조회 때 다시 내려받는다.
+
+| 오류 코드 | 뜻 |
+|---|---|
+| `ARTIFACT_HOST_NOT_ALLOWED` | 허용 목록 밖 주소. 요청 자체를 보내지 않음 |
+| `ARTIFACT_DOWNLOAD_FAILED` | 응답 오류·시간 초과·크기 초과 |
+| `ARTIFACT_INVALID` | 받은 파일이 MP4가 아님 |
+
+실제 `rawUrl` 호스트는 아직 확인하지 않았다. 첫 실제 시험에서 호스트를 보고 `VIDEO_RESULT_HOSTS`를 맞춘다.
+
 ## WF06 실제 작업 연결과 보상 처리
 
 **저장.** LangGraph의 `save_video`(D의 `app/video/service.py`, `mode="live"`)가 승인된 MP4를 읽어 같은 바이트의 SHA-256을 다시 확인한 뒤 WF06(`save-video`)으로 보낸다. 미리보기(`preview-`) 작업뿐 아니라 실제 작업 ID도 받는다.

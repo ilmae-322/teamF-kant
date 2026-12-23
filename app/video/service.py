@@ -1,7 +1,8 @@
 """D의 n8n 영상 서비스.
 
 `mode="mock"`은 계약 리허설이며 실제 영상이나 Drive 파일을 만들지 않는다.
-`mode="live"`는 저장(WF06)과 보상만 실제로 보낸다. WF04 실제 제출은 n8n 쪽에서 잠겨 있다.
+`mode="live"`는 완성 영상 내려받기(WF05 이후), 저장(WF06), 보상을 실제로 한다.
+WF04 실제 제출은 n8n 쪽에서 잠겨 있다.
 """
 import base64
 import hashlib
@@ -9,10 +10,13 @@ import json
 import os
 from pathlib import Path
 
+import httpx
+
 from app.integrations.n8n_client import call_n8n
 from app.shared.contracts import validate_approved_script, video_operation_id
 from app.shared.schemas import AdScript, ApprovalRecord, FinalResult, VideoRequest, VideoResult
-from app.video.artifact import PREFIX
+from app.video.artifact import PREFIX, register_video
+from app.video.download import HostNotAllowed, download_result
 
 # WF06 받는 MP4 한도. base64로 늘어나도 n8n 기본 요청 한도(16 MB) 안에 들어간다.
 MAX_VIDEO_BYTES = 11_000_000
@@ -34,12 +38,14 @@ def save_payload(*, job_id: str, video: VideoResult, approval: ApprovalRecord, p
 
 
 class MockN8nVideoService:
-    def __init__(self, call=call_n8n, *, mode: str = "mock", artifact_root: Path | None = None):
+    def __init__(self, call=call_n8n, *, mode: str = "mock", artifact_root: Path | None = None,
+                 http: httpx.Client | None = None):
         if mode not in ("mock", "live"):
             raise ValueError("mode는 mock 또는 live")
         self.call = call
         self.mode = mode
         self.root = Path(artifact_root or os.environ.get("VIDEO_ARTIFACT_ROOT", "artifacts/hitl4"))
+        self.http = http
 
     def _send(self, path, job_id, op, **fields):
         return self.call(path, dict(job_id=job_id, operation_id=op, mode=self.mode, **fields))
@@ -62,10 +68,35 @@ class MockN8nVideoService:
             raise ValueError("제작 작업 ID 불일치")
         data = self._send("check-video-status", job_id, operation_id,
                           provider_task_id=provider_task_id, video_version=video_version)
+        # WF05 puts the finished file's URL beside the VideoResult fields.
+        result_url = data.pop("result_url", None)
         result = VideoResult(operation_id=operation_id, **data)
         if (result.provider_task_id, result.video_version) != (provider_task_id, video_version):
             raise ValueError("조회 결과가 다른 영상입니다.")
+        if self.mode == "live" and result.error_code == "ARTIFACT_NOT_VERIFIED" and result_url:
+            return self._fetch_for_review(job_id, result, result_url)
         return result
+
+    def _fetch_for_review(self, job_id: str, pending: VideoResult, url: str) -> VideoResult:
+        """완성 영상을 내려받아 해시를 계산하고 HITL 4 검수 파일로 둔다.
+
+        성공하면 internal://hitl4/<sha256>.mp4 참조가 있는 COMPLETED를 돌려준다. C는 이 해시를
+        HITL 4 target_hash로 쓰고, 미리보기 API가 같은 파일을 재생한다. 실패해도 영상을 다시
+        만들지 않고 UNKNOWN과 오류 코드만 돌려준다. 다음 상태 조회에서 다시 내려받을 수 있다.
+        """
+        try:
+            temporary = download_result(url, self.root, client=self.http)
+        except HostNotAllowed:
+            return pending.model_copy(update={"error_code": "ARTIFACT_HOST_NOT_ALLOWED"})
+        except (httpx.HTTPError, ValueError, OSError):
+            return pending.model_copy(update={"error_code": "ARTIFACT_DOWNLOAD_FAILED"})
+        try:
+            return register_video(temporary, self.root, job_id=job_id,
+                                  task_id=pending.provider_task_id, version=pending.video_version)
+        except (ValueError, OSError):
+            return pending.model_copy(update={"error_code": "ARTIFACT_INVALID"})
+        finally:
+            temporary.unlink(missing_ok=True)
 
     def save_video(self, job_id: str, video: VideoResult, approval: ApprovalRecord,
                    approved_script: AdScript, *, product_name: str | None = None) -> FinalResult:

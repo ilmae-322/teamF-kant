@@ -3,11 +3,14 @@ import base64
 import hashlib
 import tempfile
 import unittest
+from unittest.mock import patch
 from datetime import datetime, timezone
 from pathlib import Path
 
+import httpx
+
 from app.shared.schemas import AdScript, ApprovalRecord, FinalResult, Scene, VideoResult
-from app.video.artifact import PREFIX
+from app.video.artifact import PREFIX, verified_review_file
 from app.video.service import MockN8nVideoService
 
 JOB = "job-7f3a"
@@ -109,6 +112,93 @@ class LiveSaveTest(unittest.TestCase):
                                              if k in FinalResult.model_fields})
         self.assertEqual(MockN8nVideoService(n8n).compensate_save(result, "test"), "COMPENSATED")
         self.assertEqual(n8n.calls, [])
+
+
+def wf05(status="UNKNOWN", url="https://cdn.higgsfield.ai/out/v.mp4"):
+    def reply(payload):
+        data = {"video_version": 1, "provider_task_id": "hf-1", "status": status}
+        if status == "UNKNOWN":
+            data["error_code"] = "ARTIFACT_NOT_VERIFIED"
+            if url:
+                data["result_url"] = url
+        return data
+    return FakeN8n(reply)
+
+
+class FetchForReviewTest(unittest.TestCase):
+    """WF05가 완료를 알리면 영상을 받아 해시를 계산하고 HITL 4 검수 파일로 둔다."""
+
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.root = Path(self.directory.name)
+        self.requests = []
+
+    def tearDown(self):
+        self.directory.cleanup()
+
+    def service(self, handler, n8n=None, mode="live"):
+        def record(request):
+            self.requests.append(str(request.url))
+            return handler(request)
+        http = httpx.Client(transport=httpx.MockTransport(record))
+        self.addCleanup(http.close)
+        return MockN8nVideoService(n8n or wf05(), mode=mode, artifact_root=self.root, http=http)
+
+    def check(self, service):
+        with patch.dict("os.environ", {"VIDEO_RESULT_HOSTS": "higgsfield.ai"}):
+            return service.get_video_status(f"{JOB}:video:1", "hf-1", 1)
+
+    def leftovers(self):
+        return [p.name for p in self.root.iterdir() if p.suffix in (".download", ".tmp")]
+
+    def test_finished_video_becomes_hitl4_review_file(self):
+        result = self.check(self.service(lambda r: httpx.Response(200, content=VIDEO)))
+        self.assertEqual((result.status, result.video_sha256), ("COMPLETED", DIGEST))
+        self.assertEqual(result.artifact_ref, f"{PREFIX}{DIGEST}.mp4")
+        self.assertEqual((self.root / f"{DIGEST}.mp4").read_bytes(), VIDEO)
+        self.assertEqual(self.leftovers(), [])
+        # The same check the HITL 4 preview API runs before playing the file.
+        snapshot = {"job_id": JOB, "status": "WAITING_VIDEO_APPROVAL",
+                    "review": {"stage": "video", "action": None, "target_hash": DIGEST},
+                    "payload": {"video_result": result.model_dump(mode="json")}}
+        self.assertEqual(verified_review_file(snapshot, self.root).read_bytes(), VIDEO)
+
+    def test_other_host_is_never_requested(self):
+        n8n = wf05(url="https://evil.example/v.mp4")
+        result = self.check(self.service(lambda r: httpx.Response(200, content=VIDEO), n8n))
+        self.assertEqual((result.status, result.error_code), ("UNKNOWN", "ARTIFACT_HOST_NOT_ALLOWED"))
+        self.assertEqual(self.requests, [])
+
+    def test_redirect_to_other_host_is_refused(self):
+        def handler(request):
+            return httpx.Response(302, headers={"location": "http://169.254.169.254/latest"})
+        result = self.check(self.service(handler))
+        self.assertEqual(result.error_code, "ARTIFACT_HOST_NOT_ALLOWED")
+        self.assertEqual(len(self.requests), 1)
+        self.assertEqual(self.leftovers(), [])
+
+    def test_redirect_within_allowed_hosts_is_followed(self):
+        def handler(request):
+            if request.url.host == "cdn.higgsfield.ai":
+                return httpx.Response(302, headers={"location": "https://files.higgsfield.ai/v.mp4"})
+            return httpx.Response(200, content=VIDEO)
+        self.assertEqual(self.check(self.service(handler)).status, "COMPLETED")
+
+    def test_failed_or_bad_download_is_reported_not_resubmitted(self):
+        n8n = wf05()
+        result = self.check(self.service(lambda r: httpx.Response(404), n8n))
+        self.assertEqual((result.status, result.error_code), ("UNKNOWN", "ARTIFACT_DOWNLOAD_FAILED"))
+        result = self.check(self.service(lambda r: httpx.Response(200, content=b"<html>not a video"), n8n))
+        self.assertEqual((result.status, result.error_code), ("UNKNOWN", "ARTIFACT_INVALID"))
+        self.assertEqual([path for path, _ in n8n.calls], ["check-video-status", "check-video-status"])
+        self.assertEqual(self.leftovers(), [])
+
+    def test_processing_and_mock_mode_do_not_download(self):
+        self.assertEqual(self.check(self.service(lambda r: httpx.Response(200), wf05("PROCESSING"))).status,
+                         "PROCESSING")
+        mock = self.check(self.service(lambda r: httpx.Response(200, content=VIDEO), mode="mock"))
+        self.assertEqual(mock.error_code, "ARTIFACT_NOT_VERIFIED")
+        self.assertEqual(self.requests, [])
 
 
 if __name__ == "__main__":

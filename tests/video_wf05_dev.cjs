@@ -23,6 +23,10 @@ const completed = readStatus({
 });
 assert.equal(completed.error_code, 'ARTIFACT_NOT_VERIFIED');
 assert.equal(completed.status, 'UNKNOWN');
+// The finished file's URL is handed to D's backend, which downloads and hashes it.
+assert.equal(completed.result_url, 'https://example.invalid/video.mp4');
+assert.equal(readStatus({id: request.provider_task_id, status: 'completed', results: {rawUrl: 'http://x/v.mp4'}}).result_url, undefined);
+assert.equal(readStatus({id: request.provider_task_id, status: 'in_progress', results: {rawUrl: 'https://x/v.mp4'}}).result_url, undefined);
 assert.equal(readStatus({id: 'different-id', status: 'completed'}).error_code, 'STATUS_UNVERIFIED');
 assert.equal(readStatus({id: request.provider_task_id, status: 'in_progress'}).status, 'PROCESSING');
 assert.equal(readStatus({id: request.provider_task_id, status: 'failed'}).status, 'FAILED');

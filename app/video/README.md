@@ -27,6 +27,7 @@ API 검증에는 `WORKFLOW_DB_PATH=artifacts/hitl4/preview.db`를 사용한다. 
 |---|---|---|
 | `submit_video` | WF04 `generate-video` | `VideoRequest` → 작업 ID가 있는 `VideoResult` |
 | `get_video_status` | WF05 `check-video-status` | 작업 ID → 상태. **한 번만 조회하고 응답** |
+| `get_video_status` (live) | WF05 `check-video-status` + 결과 주소 내려받기 | 완료 시 영상을 받아 해시 계산 → `COMPLETED` (HITL 4 검수 파일) |
 | `save_video` | WF06 `save-video` | HITL 4 승인 영상 → `FinalResult` (Drive 주소) |
 | `compensate_save` | WF06 `save-video` (`action: compensate`) | 저장 결과 → `COMPENSATED` 또는 `MANUAL_REQUIRED` (Drive 휴지통 이동) |
 
