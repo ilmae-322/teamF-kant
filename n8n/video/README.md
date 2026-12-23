@@ -4,6 +4,10 @@
 
 [WF06-dev.json](WF06-dev.json)은 테스트용 승인 기록과 MP4 바이트를 받은 뒤 SHA-256을 대조한다. Google Drive에 업로드한 파일을 동일한 자격증명으로 다시 내려받아 승인본 해시와 일치할 때 파일 ID와 링크를 반환한다. 워크플로우를 가져온 뒤 Webhook Header Auth와 두 Drive 노드의 자격증명을 지정한다.
 
+### kant f 저장 폴더
+
+n8n Cloud의 WF06 업로드 노드는 내 드라이브의 `kant f` 폴더를 대상으로 설정했다. 같은 이름의 Google 프로젝트에는 이 폴더를 소스로 연결했다. 팀 환경에서 JSON을 가져올 때 `Drive에 승인본 저장` 노드의 **Parent Folder → By ID**에서 `CONFIGURE_DRIVE_FOLDER_ID`를 해당 계정에서 쓰기 가능한 프로젝트 저장 폴더 ID로 바꾼다. Cloud 설정 저장은 확인했고, 새 폴더 대상 업로드는 시험 전이다.
+
 별도로 생성한 청소기 영상의 HITL 4 검토를 로컬에서 승인하고 Cloud 테스트 웹훅으로 보내 실제 업로드와 재조회를 확인했다. 원본과 재조회 파일은 1,015,337바이트였고 SHA-256이 일치했다. 인증 정보와 Drive 파일 ID, 승인 요청 본문, 원본 파일은 저장소에 포함하지 않는다. 이 시험은 테스트 웹훅 경로에서 실행했으며 운영 Webhook 발행 및 LangGraph 자동 호출은 별도 작업이다.
 
 로컬 승인 운영자가 `python -m app.video.approve_preview --job-id <검토 작업 ID> --target-hash <검토한 SHA-256> --actor-id <승인자>`로 테스트 승인 기록과 업로드 입력을 만든다. 결과가 불명확하면 작업 ID와 Drive 파일명을 먼저 대조한다. 유료 재생성이나 자동 업로드 재시도는 구성하지 않았다. 검증 코드 테스트는 `node tests/video_wf06_dev.cjs`로 실행한다.

@@ -36,6 +36,9 @@ async function test() {
   await assert.rejects(verify(Buffer.from('wrong')));
   assert.equal(workflow.active, false);
   assert.ok(workflow.nodes.every(node => !node.credentials));
+  const upload = workflow.nodes.find(node => node.name === 'Drive에 승인본 저장');
+  assert.equal(upload.parameters.folderId.mode, 'id');
+  assert.equal(upload.parameters.folderId.value, 'CONFIGURE_DRIVE_FOLDER_ID');
   console.log('WF06 approved bytes, tamper rejection and Drive readback mapping passed');
 }
 
