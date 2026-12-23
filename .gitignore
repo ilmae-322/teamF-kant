@@ -12,18 +12,22 @@ credentials*.json
 client_secret*.json
 token*.json
 secrets/
+*.pem
+*.key
+artifacts/
 *.db
 *.log
 .DS_Store
 Thumbs.db
 
-# 수집한 쿠팡 데이터는 로컬에만 둔다
-data/snapshots/*
-!data/snapshots/README.md
+# 수집 데이터, 캡처, 만든 영상은 커밋하지 않는다
+/data/
+/output/
+archive/python-prototype/data/local/
+archive/python-prototype/data/snapshots/*
+!archive/python-prototype/data/snapshots/README.md
 
-# 영상 폴더는 대본과 정보만 커밋하고 이미지·음성·영상은 제외한다
-episodes/**/assets/
-episodes/**/output/
+# 음악과 글꼴은 라이선스 때문에 커밋하지 않는다
 assets/bgm/*
 !assets/bgm/README.md
 assets/fonts/*

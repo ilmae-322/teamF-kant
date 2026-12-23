@@ -1,0 +1,48 @@
+[
+  {
+    "detail": {
+      "product": {
+        "product_id": "MOCK-P001",
+        "rank": 3,
+        "name": "테스트용 텀블러",
+        "price_krw": 19900,
+        "product_url": "https://example.com/mock-tumbler",
+        "image_url": null,
+        "source_url": "https://example.com/mock-ranking",
+        "collected_at": "2026-12-22T16:00:00+09:00",
+        "option_label": "500ml"
+      },
+      "evidence": [
+        {"evidence_id": "E001", "source_url": "https://example.com/mock-tumbler", "source_type": "text", "excerpt": "제품 용량: 500ml", "locator": "MOCK 상품 스펙 1", "captured_at": "2026-12-22T16:00:00+09:00"},
+        {"evidence_id": "E002", "source_url": "https://example.com/mock-tumbler", "source_type": "text", "excerpt": "소재: 스테인리스", "locator": "MOCK 상품 스펙 2", "captured_at": "2026-12-22T16:00:00+09:00"}
+      ]
+    },
+    "features": [
+      {"feature_id": "F001", "product_id": "MOCK-P001", "claim": "용량 500ml", "evidence_ids": ["E001"]},
+      {"feature_id": "F002", "product_id": "MOCK-P001", "claim": "스테인리스 소재", "evidence_ids": ["E002"]}
+    ],
+    "ad_fit_score": 92,
+    "reason": "가상 자료에 명시된 특징과 간단한 제품 연출 가능성"
+  },
+  {
+    "detail": {
+      "product": {
+        "product_id": "MOCK-P002",
+        "rank": 7,
+        "name": "테스트용 컵",
+        "price_krw": 9900,
+        "product_url": "https://example.com/mock-cup",
+        "source_url": "https://example.com/mock-ranking",
+        "collected_at": "2026-12-22T16:00:00+09:00"
+      },
+      "evidence": [
+        {"evidence_id": "E003", "source_url": "https://example.com/mock-cup", "source_type": "text", "excerpt": "용량: 300ml", "locator": "MOCK 상품 스펙", "captured_at": "2026-12-22T16:00:00+09:00"}
+      ]
+    },
+    "features": [
+      {"feature_id": "F003", "product_id": "MOCK-P002", "claim": "용량 300ml", "evidence_ids": ["E003"]}
+    ],
+    "ad_fit_score": 80,
+    "reason": "가상 테스트 상품"
+  }
+]

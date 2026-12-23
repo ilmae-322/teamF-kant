@@ -1,12 +1,9 @@
-[build-system]
-requires = ["setuptools>=68"]
-build-backend = "setuptools.build_meta"
-
 [project]
-name = "ranking-shorts"
+name = "commerce-ai-design"
 version = "0.1.0"
-requires-python = ">=3.11"
-dependencies = []
+description = "4인 협업 공통 설계 계약 및 Mock 검증"
+requires-python = ">=3.12,<3.14"
+dependencies = ["pydantic>=2.10,<3", "httpx>=0.27,<1"]
 
-[tool.setuptools.packages.find]
-where = ["src"]
+[dependency-groups]
+graph = ["langgraph>=1,<2"]

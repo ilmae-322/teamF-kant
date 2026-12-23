@@ -1,54 +1,74 @@
-# 주간 인기 상품 쇼츠
+# Commerce AI
 
-구글 시트에 상품과 상세 페이지 캡처를 넣으면 AI가 대본과 영상을 만들고, 사람이 두 번 승인해 유튜브에 올리는 팀 프로젝트다. 상품은 쿠팡 7일 집계 순위로 고르고 **상품마다 쇼츠를 한 편씩** 만든다.
+쿠팡 인기 상품 자료로 광고 대본을 만들고, 사람이 세 번 승인해 AI 영상을 제작하는 4인 팀 프로젝트다. 이름은 임시다.
 
-1. **[한눈에 보는 워크플로우](docs/WORKFLOW.md)** — 처음이라면 여기부터 읽는다.
-2. [제작 가이드라인](docs/GUIDELINE.md) — 실행 명령어와 지켜야 할 규정
+**현재는 공통 설계와 계약 코드만 있다.** 완성된 광고 생성 서비스가 아니다. LangGraph가 전체 순서와 승인을 맡고, n8n은 외부 서비스 연결만 맡는다.
 
-## 폴더 구조
+## 읽는 순서
+
+1. [팀 회의 공통설계](docs/meeting-design-v0.1.md): 한 장으로 보는 전체 요약과 합의 체크리스트
+2. [아키텍처](docs/architecture.md): 17단계 흐름, HITL, Loop, 보안 규칙
+3. [인터페이스](docs/interfaces.md): 팀별 입력·출력, FastAPI, n8n, Sheets, DB
+4. [LangGraph 설계](docs/langgraph-plan.md): C 담당의 Node와 interrupt
+5. [역할과 일정](docs/roles-and-schedule.md): 12/25 중간 발표, 12/30 최종 제출
+6. [제작 가이드라인](docs/GUIDELINE.md): 광고 표시, 이미지, 상표 규정
+
+## 폴더와 담당
 
 ```text
-data/
-  snapshots/     매일 저장한 순위 (커밋 안 함)
-  sample/        연습용 가상 순위 7일치
-episodes/        상품 하나 = 영상 한 편 = 폴더 하나
-  2026-12-28_kitchen/
-    rank-1/          1위 상품 영상
-      episode.json     순위, 링크, 제목, 고지 문구
-      script.md        장면별 자막과 내레이션
-      assets/          상품 이미지, 음성 (커밋 안 함)
-      output/          final.mp4 (커밋 안 함)
-    rank-2/ ... rank-5/
-assets/          모든 영상이 함께 쓰는 글꼴, 음악, 템플릿
-src/shorts/
-  collect/       1. 순위 수집과 7일 집계
-  script/        2. 대본
-  video/         3. 영상 합성
-  publish/       4. 링크와 업로드
-  workflow/      승인 후 다음 단계 결정
-docs/            워크플로우, 가이드라인
-tests/           자동 시험
-archive/         이전 기획 IF-STORY 보관
+app/
+  collection/       A  상품 수집, 필터링, 상세 자료
+  creative/         B  특징 추출, 대본, 콘티
+  orchestration/    C  LangGraph State와 흐름
+  api/ database/    C  FastAPI, 승인 기록, 체크포인트
+  integrations/     C  공통 n8n 호출
+  video/            D  영상 요청, 조회, 저장 (VIDEO_GUIDE.md: 품질 기준)
+  shared/           공통 스키마와 계약. 바꾸려면 전원 협의
+ui/                 A 상품 확인, B 대본 확인, D 영상 확인 화면
+n8n/                A WF01~03, D WF04~06
+mocks/              가상 상품 2개
+tests/              공통 계약 테스트 9개
+assets/             글꼴, 음악, 템플릿
+docs/               설계 문서
+archive/            이전 기획과 연습용 코드 보관
+compose.yaml        n8n + PostgreSQL PoC
 ```
 
-## 바로 실행해 보기 (PowerShell)
+## 계약 테스트 (외부 API 필요 없음)
 
-Python 3.11 이상이면 추가 설치 없이 실행된다.
+Python 3.13을 권장한다.
 
 ```powershell
-$env:PYTHONPATH = "src"
-python -m shorts new --category sample --end 2026-12-21 --data data/sample
-python -m shorts check episodes/2026-12-21_sample/rank-1
-python -m unittest discover -s tests
+uv sync
+uv run python -m unittest discover -s tests -v
 ```
 
-`check`는 빠진 항목을 보여준다. 예시 데이터로 만든 영상은 항상 게시 불가로 나온다.
+## n8n과 PostgreSQL 실행
 
-## 현재 상태
+Docker Desktop을 켠 뒤 실행한다.
 
-| 기능 | 상태 |
-|---|---|
-| 순위 CSV 기록, 7일 집계, 상품별 영상 폴더 생성, 게시 전 점검 | 동작 |
-| 승인 후 다음 단계 결정 | 함수만 있음. 승인 화면과 미연결 |
-| 구글 시트 연동, 캡처 읽기, 대본과 근거 검사, 영상 합성, Drive 저장, 업로드 | 구현 대기 |
-| 쿠팡 API 수집, 파트너스 링크 자동 생성, 구글 검색 | 쿠팡 API 승인 후 |
+```powershell
+Copy-Item .env.example .env
+```
+
+`.env`의 예시 비밀번호와 키를 로컬용 랜덤값으로 바꾼다.
+
+```powershell
+docker compose config -q
+docker compose up -d
+docker compose ps
+```
+
+n8n은 http://localhost:5678, PostgreSQL은 localhost:5432에서 열린다. 끝낼 때는 `docker compose down`을 쓴다. `down -v`는 데이터를 모두 지우므로 초기화할 때만 쓴다. 실제 컨테이너 실행은 아직 확인하지 않았다. n8n 버전은 팀이 확인한 뒤 `N8N_IMAGE`에 고정한다.
+
+## Git 협업
+
+- `main`: 제출용, `dev`: 통합
+- `feat/collection` A, `feat/creative` B, `feat/orchestration` C, `feat/video` D
+- 공통 스키마, State, API, `pyproject.toml`을 바꿀 때는 전원이 협의하고 PR로 공유한다.
+- **이 저장소는 공개되어 있다.** `.env`, API 키, 인증 파일, 영상, 수집 데이터는 커밋하지 않는다. n8n에서 내보낸 JSON에 비밀값이 없는지 확인한다.
+
+## 완료와 미완료
+
+- **완료:** 설계 문서, 스키마, State 타입, 서비스 함수 계약, n8n 호출 예시, Mock 데이터, 계약 테스트, Compose 초안
+- **미완료:** 실제 수집, LLM, LangGraph 노드, FastAPI, DB, UI, n8n workflow, 영상 API, 저장, 배포
