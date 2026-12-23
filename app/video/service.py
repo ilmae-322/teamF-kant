@@ -1,7 +1,8 @@
 """D의 n8n 영상 서비스.
 
 실제로 할지 모의로 할지는 데이터가 정한다. LangGraph는 모드를 몰라도 된다.
-- 상태 조회: WF05가 완성 영상 주소를 주면 내려받아 HITL 4 검수 파일로 만든다.
+- 상태 조회: 실제 Higgsfield 작업 ID면 실제 조회(WF05 live), mock: ID면 모의 조회.
+  완성 영상 주소를 받으면 내려받아 HITL 4 검수 파일로 만든다. 저장은 하지 않는다.
 - 저장: 영상이 검수 파일(internal://hitl4/<sha256>.mp4)이면 실제 Drive 저장, 아니면 모의 저장.
 - 보상: 실제로 저장한 결과면 Drive 휴지통으로, 모의 결과면 아무것도 호출하지 않는다.
 `mode`는 WF04·WF05 요청에 실어 보내는 값일 뿐이다. WF04 실제 제출은 n8n 쪽에서 잠겨 있다.
@@ -68,8 +69,11 @@ class MockN8nVideoService:
         job_id = operation_id.rpartition(":video:")[0]
         if not job_id or operation_id != video_operation_id(job_id, video_version):
             raise ValueError("제작 작업 ID 불일치")
-        data = self._send("check-video-status", job_id, operation_id,
-                          provider_task_id=provider_task_id, video_version=video_version)
+        # A real Higgsfield task id gets a real lookup; mock ids stay on the mock lookup.
+        mode = "mock" if provider_task_id.startswith("mock:") else "live"
+        data = self.call("check-video-status", dict(
+            job_id=job_id, operation_id=operation_id, mode=mode,
+            provider_task_id=provider_task_id, video_version=video_version))
         # WF05 puts the finished file's URL beside the VideoResult fields.
         result_url = data.pop("result_url", None)
         result = VideoResult(operation_id=operation_id, **data)

@@ -235,5 +235,26 @@ class FetchForReviewTest(unittest.TestCase):
         self.assertEqual(self.requests, [])
 
 
+
+class StatusModeFromTaskIdTest(unittest.TestCase):
+    def test_real_task_id_gets_live_lookup_and_mock_id_gets_mock(self):
+        def reply(payload):
+            return {"video_version": 1, "provider_task_id": payload["provider_task_id"], "status": "PROCESSING"}
+        n8n = FakeN8n(reply)
+        service = MockN8nVideoService(n8n)  # default arguments, as LangGraph would build it
+        service.get_video_status(f"{JOB}:video:1", "72598cdb-ef78-488e-b838-bc90bda996f8", 1)
+        service.get_video_status(f"{JOB}:video:1", f"mock:{JOB}:video:1", 1)
+        self.assertEqual([p["mode"] for _, p in n8n.calls], ["live", "mock"])
+        self.assertEqual({path for path, _ in n8n.calls}, {"check-video-status"})
+
+
+class DefaultHostsTest(unittest.TestCase):
+    def test_real_cdn_host_is_allowed_but_not_all_of_cloudfront(self):
+        from app.video.download import check_url
+        with patch.dict("os.environ", {"VIDEO_RESULT_HOSTS": ""}):
+            check_url("https://d8j0ntlcm91z4.cloudfront.net/user/x/hf_1.mp4")
+            with self.assertRaises(Exception):
+                check_url("https://someone-else.cloudfront.net/v.mp4")
+
 if __name__ == "__main__":
     unittest.main()

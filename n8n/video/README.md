@@ -1,5 +1,30 @@
 # D · 로컬 n8n 영상 워크플로우
 
+## 운영 경로와 HITL 4 (현재 n8n Cloud 상태, 2026-12-23)
+
+| 주소 | 워크플로우 | 상태 |
+|---|---|---|
+| `generate-video` | WF04 모의 | 켜짐. 실제 제출은 비용·재생성 한도 결정 전까지 잠금 |
+| `check-video-status` | WF05 운영용 (모의 + 실제 조회) | 켜짐 (모의 WF05는 끔). 실제 작업 1건 조회 → 내려받기 → HITL 4 파일 해시가 원본과 일치 |
+| `save-video` | WF06 운영용 (모의 + 실제 저장 + 보상) | 켜짐. 'kant f' 실제 업로드 1회 확인 (크레딧 24, 길이 8초) |
+
+실제 영상은 HITL 4를 건너뛰지 않는다.
+
+```
+WF05 실제 조회 → 상태와 result_url만 (COMPLETED 아님, 저장 없음)
+→ D 백엔드: 내려받기 → MP4 확인 → SHA-256 → internal://hitl4/<sha256>.mp4, COMPLETED
+→ LangGraph: HITL 4 검수 열기 (사람이 미리보기로 승인 / 수정 / 취소)
+→ 승인한 경우에만 save_video → WF06: 승인 기록과 해시 재확인 → Drive 저장
+```
+
+## WF05 운영 경로 (check-video-status)
+
+[WF05.json](WF05.json)은 `mode`로 나눈다. `mock`은 기존 모의 조회, `live`는 [WF05-dev.json](WF05-dev.json)과 같은 Higgsfield `job_status` 1회 조회다. 생성·업로드·저장 노드는 없다.
+
+- D 서비스는 작업 ID가 `mock:`으로 시작하면 모의, 아니면 실제 조회를 보낸다. LangGraph는 모드를 정하지 않는다.
+- 수정은 WF05-dev에서 하고 `python n8n/video/build_wf05.py`로 다시 만든다. `tests/video_wf05_prod.cjs`가 어긋나면 실패한다.
+- 켜기 전: Webhook Header Auth, Higgsfield MCP 자격증명 지정. `check-video-status` 경로는 이 워크플로우 하나만 켠다.
+
 ## WF06 운영 경로 (save-video)
 
 [WF06.json](WF06.json)은 LangGraph가 부르는 운영 경로 `save-video` 하나로 모의 저장과 실제 저장을 함께 받는다.
@@ -18,7 +43,7 @@
 
 n8n은 영상 파일을 보관하지 않는다. Higgsfield가 완료를 알리면 WF05-dev는 `ARTIFACT_NOT_VERIFIED`와 함께 결과 주소(`result_url`, `results.rawUrl`)를 돌려준다. D의 `get_video_status`(`mode="live"`)가 이어서:
 
-1. 주소가 https이고 허용 호스트(`VIDEO_RESULT_HOSTS`, 기본 `higgsfield.ai`와 그 하위 도메인)인지 확인한다. 리다이렉트도 한 번씩 다시 확인한다.
+1. 주소가 https이고 허용 호스트(`VIDEO_RESULT_HOSTS`, 기본 `higgsfield.ai`와 그 하위 도메인, 실제 영상 CDN `d8j0ntlcm91z4.cloudfront.net`)인지 확인한다. 리다이렉트도 한 번씩 다시 확인한다.
 2. 200 MB까지 임시 파일로 내려받는다.
 3. `register_video`로 MP4인지 확인하고 SHA-256을 계산해 `artifacts/hitl4/<sha256>.mp4`로 둔다.
 4. `COMPLETED`, `artifact_ref = internal://hitl4/<sha256>.mp4`, `video_sha256`을 돌려준다. C는 이 해시를 HITL 4 `target_hash`로 쓰고, 미리보기 API(`GET /jobs/{job_id}/review/video`)가 같은 파일을 재생한다.

@@ -12,8 +12,9 @@ from urllib.parse import urljoin, urlsplit
 
 import httpx
 
-# 실제 응답의 rawUrl 호스트를 확인한 뒤 VIDEO_RESULT_HOSTS(쉼표 구분)로 맞춘다.
-DEFAULT_HOSTS = ("higgsfield.ai",)
+# VIDEO_RESULT_HOSTS(쉼표 구분)로 바꿀 수 있다. 목록의 호스트와 그 하위 도메인만 허용한다.
+# d8j0ntlcm91z4.cloudfront.net: 2026-12-23 실제 job_status의 rawUrl 호스트. cloudfront.net 전체는 열지 않는다.
+DEFAULT_HOSTS = ("higgsfield.ai", "d8j0ntlcm91z4.cloudfront.net")
 MAX_DOWNLOAD_BYTES = 200_000_000
 MAX_REDIRECTS = 3
 
