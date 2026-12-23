@@ -1,0 +1,270 @@
+{
+  "id": "TFVideoReview05V2",
+  "name": "D · WF05 · Higgsfield status [DEV]",
+  "active": false,
+  "nodes": [
+    {
+      "id": "ad7145a0-2fd2-4a0e-9000-000000000001",
+      "name": "직접 테스트",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "ad7145a0-2fd2-4a0e-9000-000000000002",
+      "name": "가상 상품 예시",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -410,
+        0
+      ],
+      "parameters": {
+        "jsCode": "return [{json:{body:{\n  \"job_id\": \"demo-01\",\n  \"operation_id\": \"demo-01:video:1\",\n  \"mode\": \"mock\",\n  \"provider_task_id\": \"mock:demo-01:video:1\",\n  \"video_version\": 1\n}}}];"
+      }
+    },
+    {
+      "id": "ad7145a0-2fd2-4a0e-9000-000000000003",
+      "name": "POST check-video-status",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -410,
+        210
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "check-video-status-dev",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "ad7145a0-2fd2-4a0e-9000-000000000003"
+    },
+    {
+      "id": "ad7145a0-2fd2-4a0e-9000-000000000004",
+      "name": "작업 ID와 버전 검사",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -100,
+        85
+      ],
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body ?? {};\nconst { job_id, operation_id, video_version, provider_task_id, mode } = body;\nif (!['mock', 'live'].includes(mode) || typeof job_id !== 'string' || !job_id ||\n    !Number.isSafeInteger(video_version) || video_version < 1 ||\n    operation_id !== job_id + ':video:' + video_version ||\n    typeof provider_task_id !== 'string' || !provider_task_id.trim() ||\n    (mode === 'mock' && provider_task_id !== 'mock:' + operation_id) ||\n    (mode === 'live' && provider_task_id.startsWith('mock:'))) {\n  return [{ json: { ok: false, operation_id: operation_id ?? null,\n    error: { code: 'TASK_MISMATCH', message: '영상 작업 ID와 버전을 확인하세요.', retryable: false } } }];\n}\nreturn [{ json: { mode, operation_id, video_version, provider_task_id } }];"
+      }
+    },
+    {
+      "id": "ad7145a0-2fd2-4a0e-9000-000000000005",
+      "name": "결과 반환",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        920,
+        120
+      ],
+      "parameters": {
+        "respondWith": "firstIncomingItem",
+        "options": {}
+      }
+    },
+    {
+      "id": "ad7145a0-2fd2-4a0e-9000-000000000006",
+      "name": "테스트 안내",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -720,
+        -260
+      ],
+      "parameters": {
+        "content": "## WF05 DEV · 상태 조회\n수동 테스트는 가상 작업 ID로 PROCESSING을 반환합니다. 실제 조회는 인증된 개발 웹훅에서만 호출합니다.",
+        "width": 1130,
+        "height": 195,
+        "color": 4
+      }
+    },
+    {
+      "id": "ad7145a0-2fd2-4a0e-9000-000000000007",
+      "name": "통합 안내",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -720,
+        440
+      ],
+      "parameters": {
+        "content": "## 완료본 확인\n힉스필드가 완료를 반환해도 파일 보관과 해시 검증이 필요합니다. 검증 전에는 승인 단계로 보내지 않습니다.",
+        "height": 130,
+        "width": 1130,
+        "color": 3
+      }
+    },
+    {
+      "id": "ad7145a0-2fd2-4a0e-9000-000000000008",
+      "name": "Higgsfield 조회 도구 설정",
+      "type": "@n8n/n8n-nodes-langchain.mcpClient",
+      "typeVersion": 1.1,
+      "position": [
+        410,
+        -35
+      ],
+      "parameters": {
+        "endpointUrl": "https://mcp.higgsfield.ai/mcp",
+        "authentication": "mcpOAuth2Api",
+        "tool": {
+          "__rl": true,
+          "mode": "list",
+          "value": "job_status"
+        },
+        "inputMode": "json",
+        "jsonInput": "={{ JSON.stringify({ jobId: $json.provider_task_id }) }}",
+        "options": {}
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": false
+    },
+    {
+      "id": "ad7145a0-2fd2-4a0e-9000-000000000009",
+      "name": "실제 조회인가?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        170,
+        80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "ad7145a0-2fd2-4a0e-9000-000000000010",
+              "leftValue": "={{ $json.mode }}",
+              "rightValue": "live",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "ad7145a0-2fd2-4a0e-9000-000000000011",
+      "name": "조회 결과 확인",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        120
+      ],
+      "parameters": {
+        "jsCode": "const request = $('작업 ID와 버전 검사').first().json;\nif (request.ok === false) return [{ json: request }];\nconst { operation_id, video_version, provider_task_id, mode } = request;\nconst data = { video_version, provider_task_id, status: 'UNKNOWN' };\nif (mode === 'mock') {\n  data.status = 'PROCESSING';\n} else {\n  const response = $input.first().json;\n  let result = response.structuredContent ?? response;\n  try {\n    if (result.content?.[0]?.type === 'text') result = JSON.parse(result.content[0].text);\n  } catch { result = {}; }\n  const item = result?.job ?? result;\n  if (!response.isError && !response.error && item &&\n      (item.id ?? item.jobId) === provider_task_id) {\n    const status = typeof item.status === 'string' ? item.status.toLowerCase() : '';\n    if (['queued', 'pending', 'processing', 'in_progress'].includes(status)) data.status = 'PROCESSING';\n    if (['failed', 'nsfw', 'canceled', 'cancelled'].includes(status)) data.status = 'FAILED';\n    if (['completed', 'succeeded'].includes(status)) data.error_code = 'ARTIFACT_NOT_VERIFIED';\n  }\n  if (data.status === 'UNKNOWN') data.error_code ??= 'STATUS_UNVERIFIED';\n}\nreturn [{ json: { ok: true, operation_id, data } }];"
+      }
+    }
+  ],
+  "connections": {
+    "직접 테스트": {
+      "main": [
+        [
+          {
+            "node": "가상 상품 예시",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "가상 상품 예시": {
+      "main": [
+        [
+          {
+            "node": "작업 ID와 버전 검사",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "작업 ID와 버전 검사": {
+      "main": [
+        [
+          {
+            "node": "실제 조회인가?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST check-video-status": {
+      "main": [
+        [
+          {
+            "node": "작업 ID와 버전 검사",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Higgsfield 조회 도구 설정": {
+      "main": [
+        [
+          {
+            "node": "조회 결과 확인",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "조회 결과 확인": {
+      "main": [
+        [
+          {
+            "node": "결과 반환",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "실제 조회인가?": {
+      "main": [
+        [
+          {
+            "node": "Higgsfield 조회 도구 설정",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "조회 결과 확인",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  }
+}

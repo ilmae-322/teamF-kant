@@ -1,5 +1,11 @@
 # D · 로컬 n8n 영상 워크플로우
 
+## WF05 개발 버전
+
+[WF05-dev.json](WF05-dev.json)의 웹훅 경로는 `check-video-status-dev`다. WF04가 반환한 `provider_task_id`를 받아 `job_status`의 `jobId`로 넘긴다. n8n에서 개발 웹훅에 Header Auth, 조회 노드에 Higgsfield OAuth2 자격증명을 지정한다. 생성이나 반복 조회는 이 흐름에 포함하지 않는다.
+
+아직 실제 작업 ID로 응답 형식을 대조하기 전이다. 확인되지 않은 응답은 `UNKNOWN`으로 반환한다. 공급자가 완료를 반환해도 파일과 해시를 확보하기 전에는 `ARTIFACT_NOT_VERIFIED`를 반환한다. 이 경우 LangGraph에서 검토로 넘기며 생성 요청을 반복하지 않는다.
+
 ## WF04 개발 버전
 
 [WF04-dev.json](WF04-dev.json)은 기존 WF04와 경로가 다른 미게시 초안이다. Cloud의 직접 테스트에서 가상 작업 ID `mock:demo-01:video:1`과 `PROCESSING` 응답을 확인했다. 실제 영상은 생성하지 않았다.
