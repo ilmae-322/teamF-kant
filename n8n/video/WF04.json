@@ -1,0 +1,204 @@
+{
+  "id": "TFVideoDraft04V1",
+  "name": "D · WF04 · generate-video [MOCK]",
+  "active": false,
+  "nodes": [
+    {
+      "id": "6d9c4c2e-755a-4c3e-bb04-000000000001",
+      "name": "직접 테스트",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "6d9c4c2e-755a-4c3e-bb04-000000000002",
+      "name": "가상 상품 예시",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -410,
+        0
+      ],
+      "parameters": {
+        "jsCode": "return [{json:{body:{\n  \"job_id\": \"demo-01\",\n  \"operation_id\": \"demo-01:video:1\",\n  \"mode\": \"mock\",\n  \"request\": {\n    \"job_id\": \"demo-01\",\n    \"operation_id\": \"demo-01:video:1\",\n    \"video_version\": 1,\n    \"approved_script\": {\n      \"script\": {\n        \"product_id\": \"MOCK-P001\",\n        \"version\": 1,\n        \"target\": \"office\",\n        \"hook\": \"Daily\",\n        \"script\": \"500ml tumbler\",\n        \"used_feature_ids\": [\n          \"F001\"\n        ],\n        \"scenes\": [\n          {\n            \"seconds\": 8,\n            \"description\": \"Product on desk\",\n            \"video_prompt\": \"Slow push in\"\n          }\n        ],\n        \"video_prompt\": \"Studio shot of the approved tumbler, slow push in, no added text.\",\n        \"duration_seconds\": 8,\n        \"aspect_ratio\": \"9:16\",\n        \"reference_image_url\": null,\n        \"provider_model\": null,\n        \"cost_limit_krw\": null\n      },\n      \"approval\": {\n        \"approval_id\": \"demo-a2\",\n        \"job_id\": \"demo-01\",\n        \"review_id\": \"demo-r2\",\n        \"request_id\": \"demo-req\",\n        \"stage\": \"script\",\n        \"action\": \"approve\",\n        \"target_hash\": \"68cbfda2cebf5ead186945214ad417308c69648c9538360cdec28911666bc9a7\",\n        \"actor_id\": \"mock-editor\",\n        \"created_at\": \"2026-12-23T00:00:00Z\"\n      }\n    },\n    \"reference_image_url\": null\n  }\n}}}];"
+      }
+    },
+    {
+      "id": "6d9c4c2e-755a-4c3e-bb04-000000000003",
+      "name": "POST generate-video",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -410,
+        210
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "generate-video",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "6d9c4c2e-755a-4c3e-bb04-000000000003"
+    },
+    {
+      "id": "6d9c4c2e-755a-4c3e-bb04-000000000004",
+      "name": "승인 정보와 장면 길이 검사",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -100,
+        85
+      ],
+      "parameters": {
+        "jsCode": "const b=$input.first().json.body ?? {};\nconst op=b.operation_id;\nconst reply=(payload)=>[{json:{operation_id:op??null,...payload}}];\nconst fail=(code)=>reply({ok:false,error:{code,message:'요청 조건 또는 연결 설정을 확인하세요.',retryable:false}});\nif(b.mode!=='mock')return fail('LIVE_DISABLED');\nif(typeof b.job_id!=='string'||!b.job_id||typeof op!=='string'||!op.startsWith(b.job_id+':'))return fail('INVALID_INPUT');\nconst valid=v=>Number.isSafeInteger(v)&&v>0;\nconst approved=(a,stage)=>a?.stage===stage&&a.action==='approve'&&a.job_id===b.job_id&&!!a.actor_id&&/^[a-f0-9]{64}$/.test(a.target_hash);\nconst r=b.request, s=r?.approved_script?.script, a=r?.approved_script?.approval;\nif(!approved(a,'script')||r.job_id!==b.job_id||op!==r.operation_id||!valid(r.video_version)||op!==b.job_id+':video:'+r.video_version)return fail('SCRIPT_APPROVAL_REQUIRED');\nif(!s?.video_prompt?.trim()||s.reference_image_url!==r.reference_image_url||!Array.isArray(s.scenes)||!s.scenes.length||s.scenes.some(x=>!valid(x.seconds))||s.scenes.reduce((n,x)=>n+x.seconds,0)!==s.duration_seconds)return fail('INVALID_SCRIPT');\nreturn reply({ok:true,data:{provider_task_id:'mock:'+op,status:'PROCESSING',video_version:r.video_version}});"
+      }
+    },
+    {
+      "id": "6d9c4c2e-755a-4c3e-bb04-000000000005",
+      "name": "결과 반환",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        210,
+        85
+      ],
+      "parameters": {
+        "respondWith": "firstIncomingItem",
+        "options": {}
+      }
+    },
+    {
+      "id": "6d9c4c2e-755a-4c3e-bb04-000000000006",
+      "name": "테스트 안내",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -720,
+        -260
+      ],
+      "parameters": {
+        "content": "## WF04  ·  영상 제작 요청\n직접 테스트 → 샘플 실행  |  외부 요청·비용 없음\nWebhook은 Header Auth 지정 필요. mock 외 모드는 차단합니다.\nGPT가 승인된 프롬프트를 바꾸면 재승인하세요.",
+        "width": 1130,
+        "height": 195,
+        "color": 4
+      }
+    },
+    {
+      "id": "6d9c4c2e-755a-4c3e-bb04-000000000007",
+      "name": "통합 안내",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -720,
+        440
+      ],
+      "parameters": {
+        "content": "## 실연동 준비용 · 미연결\nOpenAI와 Higgsfield 인증 후 도구 목록과 요금을 확인하세요. C의 작업 선점과 승인 검증이 먼저입니다.",
+        "height": 130,
+        "width": 1130,
+        "color": 3
+      }
+    },
+    {
+      "id": "6d9c4c2e-755a-4c3e-bb04-000000000008",
+      "name": "GPT 지시문 변환 설정",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -510,
+        640
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/responses",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({model:$json.text_model,store:false,instructions:\"Format the approved prompt. Do not add claims or change dialogue.\",input:$json.approved_prompt}) }}",
+        "options": {
+          "timeout": 20000
+        }
+      }
+    },
+    {
+      "id": "6d9c4c2e-755a-4c3e-bb04-000000000009",
+      "name": "Higgsfield 생성 도구 설정",
+      "type": "@n8n/n8n-nodes-langchain.mcpClient",
+      "typeVersion": 1.1,
+      "position": [
+        -110,
+        640
+      ],
+      "parameters": {
+        "endpointUrl": "https://mcp.higgsfield.ai/mcp",
+        "authentication": "mcpOAuth2Api",
+        "tool": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "inputMode": "json",
+        "jsonInput": "={{ JSON.stringify($json.tool_input) }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "직접 테스트": {
+      "main": [
+        [
+          {
+            "node": "가상 상품 예시",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "가상 상품 예시": {
+      "main": [
+        [
+          {
+            "node": "승인 정보와 장면 길이 검사",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "승인 정보와 장면 길이 검사": {
+      "main": [
+        [
+          {
+            "node": "결과 반환",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST generate-video": {
+      "main": [
+        [
+          {
+            "node": "승인 정보와 장면 길이 검사",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  }
+}
