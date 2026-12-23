@@ -4,7 +4,7 @@ import json
 from pydantic import BaseModel
 from .schemas import (
     AdScript, ApprovedScript, ApprovalRecord, Candidate, ReviewRequest,
-    VerifiedFeature,
+    VerifiedFeature, VerifiedImage,
 )
 
 def content_hash(value: BaseModel | dict | list) -> str:
@@ -22,6 +22,7 @@ def candidate_hash(candidates: list[Candidate]) -> str:
 
 def verify_selected_features(candidates: list[Candidate], request: ReviewRequest,
                              record: ApprovalRecord) -> list[VerifiedFeature]:
+    """v0.1 계약 검사 전용. 실행 흐름에서는 verify_analysis_selection을 사용한다."""
     if request.action != "approve" or request.stage != "product":
         raise ValueError("상품 승인 필요")
     if (request.review_id, request.request_id, request.stage, request.action, request.target_hash) != (
@@ -40,11 +41,43 @@ def verify_selected_features(candidates: list[Candidate], request: ReviewRequest
         for fid in request.feature_ids
     ]
 
+def verify_analysis_selection(candidates: list[Candidate], request: ReviewRequest,
+                              record: ApprovalRecord) -> tuple[list[VerifiedFeature], list[VerifiedImage]]:
+    """HITL2에서 사람이 고른 특징과 이미지만 확정한다."""
+    if request.stage != "analysis" or request.action != "approve":
+        raise ValueError("분석 승인 필요")
+    if (request.review_id, request.request_id, request.stage, request.action, request.target_hash) != (
+        record.review_id, record.request_id, record.stage, record.action, record.target_hash
+    ):
+        raise ValueError("분석 승인 기록 불일치")
+    matching = [c for c in candidates if c.detail.product.product_id == request.product_id]
+    if len(matching) != 1 or request.target_hash != candidate_hash(matching):
+        raise ValueError("분석 대상 상품 또는 스냅샷 불일치")
+    candidate = matching[0]
+    feature_lookup = {f.feature_id: f for f in candidate.features}
+    if len(set(request.feature_ids)) != len(request.feature_ids) or not set(request.feature_ids) <= feature_lookup.keys():
+        raise ValueError("존재하지 않는 특징 ID")
+    image_lookup = {i.image_id: i for i in candidate.detail.images}
+    if len(set(request.image_ids)) != len(request.image_ids) or not set(request.image_ids) <= image_lookup.keys():
+        raise ValueError("존재하지 않는 이미지 ID")
+    features = [VerifiedFeature(**feature_lookup[fid].model_dump(), approval_id=record.approval_id,
+                                approved_by=record.actor_id, approved_at=record.created_at)
+                for fid in request.feature_ids]
+    images = [VerifiedImage(**image_lookup[iid].model_dump(), approval_id=record.approval_id,
+                            approved_by=record.actor_id, approved_at=record.created_at)
+              for iid in request.image_ids]
+    return features, images
+
 def validate_script_features(script: AdScript, verified: list[VerifiedFeature]) -> None:
     available = {f.feature_id for f in verified if f.product_id == script.product_id}
     if not set(script.used_feature_ids) <= available:
         raise ValueError("미승인 특징 사용")
     # 이 검사는 ID 연결만 확인한다. 대본/콘티/영상의 문장 자체는 HITL에서 별도 확인해야 한다.
+
+def validate_script_images(script: AdScript, verified: list[VerifiedImage]) -> None:
+    allowed = {i.image_url for i in verified if i.product_id == script.product_id}
+    if script.reference_image_url is not None and script.reference_image_url not in allowed:
+        raise ValueError("미승인 참조 이미지 사용")
 
 def validate_approved_script(approved: ApprovedScript, job_id: str) -> None:
     record = approved.approval

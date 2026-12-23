@@ -1,7 +1,7 @@
 """함수 계약. 담당자는 Protocol에 맞는 실제 서비스를 구현한다."""
 from typing import Protocol
 from .schemas import (
-    Product, ProductDetail, Candidate, ExtractedFeature, VerifiedFeature,
+    Product, ProductDetail, Candidate, ExtractedFeature, VerifiedFeature, VerifiedImage,
     AdScript, VideoRequest, VideoResult, ApprovalRecord, FinalResult,
 )
 
@@ -17,7 +17,8 @@ class CreativeService(Protocol):
     def validate_evidence(self, detail: ProductDetail, features: list[ExtractedFeature]) -> list[ExtractedFeature]: ...
     def rank_candidates(self, candidates: list[Candidate], limit: int = 5) -> list[Candidate]: ...
     def generate_script(self, product: Product, verified: list[VerifiedFeature],
-                        version: int, feedback: str = "", previous: AdScript | None = None) -> AdScript: ...
+                        version: int, feedback: str = "", previous: AdScript | None = None,
+                        *, verified_images: list[VerifiedImage] | None = None) -> AdScript: ...
 
 class VideoService(Protocol):
     def submit_video(self, request: VideoRequest) -> VideoResult: ...

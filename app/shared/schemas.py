@@ -1,4 +1,4 @@
-"""팀 공통 계약 v0.1. 실제 연동 구현이 아니라 데이터 모델과 검증 규칙."""
+"""팀 공통 계약 v0.2. 실제 연동 구현이 아니라 데이터 모델과 검증 규칙."""
 from datetime import datetime
 from enum import Enum
 from typing import Literal, Self
@@ -11,6 +11,7 @@ class JobStatus(str, Enum):
     COLLECTING = "COLLECTING"
     FILTERING = "FILTERING"
     WAITING_SELECTION = "WAITING_SELECTION"
+    WAITING_ANALYSIS = "WAITING_ANALYSIS"
     SCRIPT_GENERATING = "SCRIPT_GENERATING"
     WAITING_SCRIPT_APPROVAL = "WAITING_SCRIPT_APPROVAL"
     VIDEO_SUBMITTING = "VIDEO_SUBMITTING"
@@ -33,6 +34,13 @@ class Product(Model):
     collected_at: datetime
     option_label: str | None = None
 
+class ProductImage(Model):
+    """상품 상세에서 사람이 선택할 수 있는 이미지 자산."""
+    image_id: str = Field(min_length=1)
+    product_id: str = Field(min_length=1)
+    image_url: HttpUrl
+    evidence_ids: list[str] = Field(default_factory=list)
+
 class Evidence(Model):
     evidence_id: str
     source_url: HttpUrl
@@ -45,11 +53,22 @@ class Evidence(Model):
 class ProductDetail(Model):
     product: Product
     evidence: list[Evidence] = Field(default_factory=list)
+    images: list[ProductImage] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def unique_evidence(self) -> Self:
         if len({e.evidence_id for e in self.evidence}) != len(self.evidence):
             raise ValueError("evidence_id 중복")
+        evidence_ids = {e.evidence_id for e in self.evidence}
+        image_ids = set()
+        for image in self.images:
+            if image.image_id in image_ids:
+                raise ValueError("image_id 중복")
+            image_ids.add(image.image_id)
+            if image.product_id != self.product.product_id:
+                raise ValueError("서로 다른 상품의 이미지 혼입")
+            if not set(image.evidence_ids) <= evidence_ids:
+                raise ValueError("이미지에 연결된 근거 ID가 존재하지 않음")
         return self
 
 class ExtractedFeature(Model):
@@ -83,6 +102,15 @@ class VerifiedFeature(ExtractedFeature):
     approved_by: str
     approved_at: datetime
 
+class VerifiedImage(Model):
+    image_id: str
+    product_id: str
+    image_url: HttpUrl
+    evidence_ids: list[str] = Field(default_factory=list)
+    approval_id: str
+    approved_by: str
+    approved_at: datetime
+
 class Scene(Model):
     seconds: int = Field(gt=0)
     description: str
@@ -112,11 +140,12 @@ class AdScript(Model):
 class ReviewRequest(Model):
     request_id: str = Field(min_length=1)
     review_id: str = Field(min_length=1)
-    stage: Literal["product", "script", "video"]
+    stage: Literal["product", "analysis", "script", "video"]
     target_hash: str = Field(pattern=r"^[a-f0-9]{64}$")
-    action: Literal["approve", "revise", "reselect", "cancel"]
+    action: Literal["approve", "revise", "reselect", "reanalyze", "cancel"]
     product_id: str | None = None
     feature_ids: list[str] = Field(default_factory=list)
+    image_ids: list[str] = Field(default_factory=list)
     feedback: str | None = None
 
     @model_validator(mode="after")
@@ -124,10 +153,29 @@ class ReviewRequest(Model):
         if self.stage == "product":
             if self.action == "revise":
                 raise ValueError("상품 단계는 reselect 사용")
+            if self.action not in ("approve", "reselect", "cancel"):
+                raise ValueError("상품 단계에서는 approve/reselect/cancel만 사용")
+            if self.action == "approve" and not self.product_id:
+                raise ValueError("상품 ID 필요")
+            if self.image_ids:
+                raise ValueError("이미지 선택은 analysis 단계에서 수행")
+        elif self.stage == "analysis":
             if self.action == "approve" and (not self.product_id or not self.feature_ids):
-                raise ValueError("상품 및 특징 ID 필요")
-        elif self.action == "reselect" or self.product_id is not None or self.feature_ids:
+                raise ValueError("분석 승인에는 상품 및 특징 ID 필요")
+            if self.action == "reanalyze" and not (self.feedback or "").strip():
+                raise ValueError("재분석 사유 필요")
+            if self.action not in ("approve", "reanalyze", "cancel"):
+                raise ValueError("분석 단계에서는 approve/reanalyze/cancel만 사용")
+            if self.action == "reanalyze" and (self.product_id or self.feature_ids or self.image_ids):
+                raise ValueError("재분석 요청에는 선택 ID를 넣지 않음")
+        elif self.action == "reselect" or self.product_id is not None or self.feature_ids or self.image_ids:
             raise ValueError("상품 선택은 1차 HITL에서만 가능")
+        if self.stage in ("script", "video") and self.action not in ("approve", "revise", "cancel"):
+            raise ValueError("대본/영상 단계에서는 approve/revise/cancel만 사용")
+        if self.stage == "product" and self.action != "approve" and self.feature_ids:
+            raise ValueError("특징 ID를 상품 제외 ID로 사용할 수 없음")
+        if self.action == "cancel" and (self.product_id or self.feature_ids or self.image_ids):
+            raise ValueError("취소 요청에는 선택 ID를 넣지 않음")
         if self.action == "revise" and not (self.feedback or "").strip():
             raise ValueError("수정 피드백 필요")
         return self
@@ -137,8 +185,8 @@ class ApprovalRecord(Model):
     job_id: str
     review_id: str
     request_id: str
-    stage: Literal["product", "script", "video"]
-    action: Literal["approve", "revise", "reselect", "cancel"]
+    stage: Literal["product", "analysis", "script", "video"]
+    action: Literal["approve", "revise", "reselect", "reanalyze", "cancel"]
     target_hash: str = Field(pattern=r"^[a-f0-9]{64}$")
     actor_id: str  # 인증된 서버가 채움. 클라이언트 입력 금지.
     created_at: datetime

@@ -76,4 +76,17 @@ config = {"configurable": {"thread_id": job_id}}
 
 실제 graph.py에서 StateGraph(WorkflowState), add_node, add_edge, add_conditional_edges와 영속 checkpointer를 연결. 인터럽트 중인 동일 job의 동시 resume는 서버에서 잠금/상태 조건으로 방지. checkpointer를 쓰는 것만으로 외부 호출이 정확히 한 번 이루어지는 것은 아님.
 
+## 로컬 C 구현
+
+`app/orchestration/mock_workflow.py`는 LangGraph가 설치되지 않은 환경에서도 동일한 승인
+경계를 검증하는 로컬 adapter다. `SQLiteStore`가 job/review/operation/audit를 보관하고,
+`MockWorkflow.start()`는 가상 상품 로드와 내부 장부 저장 후 상품 HITL을 준비한다. `review()`는
+review ID와 대상 hash를 검증한 뒤 다음 단계로만 전이한다. 실제 LangGraph node는 이
+서비스 경계를 호출하고 `thread_id=job_id`를 사용해야 한다.
+
+`mock` 모드는 상품·영상·Drive·Sheets·Slack을 만들거나 호출하지 않는다. 외부 변경
+지점은 operation/audit에 `MOCKED` 또는 `NOT_EXECUTED`로 남긴다. 공통
+계약 v0.2 변경점은 `contracts-v0.2-handoff.md`를 참고한다. LangGraph 그래프 및
+checkpointer는 아직 연결하지 않았으며, 현재 업무 상태는 SQLite가 관리한다.
+
 금요일에는 mock으로 정상/수정 경로 1회 실행. 월요일까지 PostgreSQL, 재개, 영속 상태, 유료 요청 claim 및 응답 유실 복구를 구현. 실제 LangGraph 패키지는 아직 설치/실행 검증하지 않았음. 공식 문서: https://docs.langchain.com/oss/python/langgraph/interrupts
