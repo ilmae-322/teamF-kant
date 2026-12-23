@@ -28,6 +28,7 @@ API 검증에는 `WORKFLOW_DB_PATH=artifacts/hitl4/preview.db`를 사용한다. 
 | `submit_video` | WF04 `generate-video` | `VideoRequest` → 작업 ID가 있는 `VideoResult` |
 | `get_video_status` | WF05 `check-video-status` | 작업 ID → 상태. **한 번만 조회하고 응답** |
 | `save_video` | WF06 `save-video` | HITL 4 승인 영상 → `FinalResult` (Drive 주소) |
+| `compensate_save` | WF06 `save-video` (`action: compensate`) | 저장 결과 → `COMPENSATED` 또는 `MANUAL_REQUIRED` (Drive 휴지통 이동) |
 
 화면은 `ui/video_review.py`다. 기다리기와 반복 조회, 승인 처리는 C의 LangGraph가 맡으므로 n8n에 Wait 반복이나 승인을 넣지 않는다.
 

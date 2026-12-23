@@ -1,16 +1,48 @@
-"""D의 n8n 계약 리허설. 실제 영상이나 Drive 파일을 만들지 않는다."""
+"""D의 n8n 영상 서비스.
+
+`mode="mock"`은 계약 리허설이며 실제 영상이나 Drive 파일을 만들지 않는다.
+`mode="live"`는 저장(WF06)과 보상만 실제로 보낸다. WF04 실제 제출은 n8n 쪽에서 잠겨 있다.
+"""
+import base64
+import hashlib
+import json
+import os
+from pathlib import Path
 
 from app.integrations.n8n_client import call_n8n
 from app.shared.contracts import validate_approved_script, video_operation_id
 from app.shared.schemas import AdScript, ApprovalRecord, FinalResult, VideoRequest, VideoResult
+from app.video.artifact import PREFIX
+
+# WF06 받는 MP4 한도. base64로 늘어나도 n8n 기본 요청 한도(16 MB) 안에 들어간다.
+MAX_VIDEO_BYTES = 11_000_000
+FINAL_FIELDS = tuple(FinalResult.model_fields)
+
+
+def save_payload(*, job_id: str, video: VideoResult, approval: ApprovalRecord, product_id: str,
+                 script_version: int, product_name: str | None, video_bytes: bytes) -> dict:
+    """WF06-dev 저장 요청 본문. 서비스와 로컬 검수(approve_preview)가 같은 형식을 쓴다."""
+    if len(video_bytes) > MAX_VIDEO_BYTES:
+        raise ValueError("WF06로 보낼 수 있는 영상 크기(11 MB)를 넘었습니다.")
+    return {
+        "job_id": job_id, "operation_id": f"{job_id}:save:{video.video_version}", "mode": "live",
+        "approval": approval.model_dump(mode="json"), "video": video.model_dump(mode="json"),
+        "product_id": product_id, "script_version": script_version,
+        "info": {"product_name": product_name},
+        "file_base64": base64.b64encode(video_bytes).decode("ascii"),
+    }
 
 
 class MockN8nVideoService:
-    def __init__(self, call=call_n8n):
+    def __init__(self, call=call_n8n, *, mode: str = "mock", artifact_root: Path | None = None):
+        if mode not in ("mock", "live"):
+            raise ValueError("mode는 mock 또는 live")
         self.call = call
+        self.mode = mode
+        self.root = Path(artifact_root or os.environ.get("VIDEO_ARTIFACT_ROOT", "artifacts/hitl4"))
 
     def _send(self, path, job_id, op, **fields):
-        return self.call(path, dict(job_id=job_id, operation_id=op, mode="mock", **fields))
+        return self.call(path, dict(job_id=job_id, operation_id=op, mode=self.mode, **fields))
 
     def submit_video(self, request: VideoRequest) -> VideoResult:
         validate_approved_script(request.approved_script, request.job_id)
@@ -36,18 +68,75 @@ class MockN8nVideoService:
         return result
 
     def save_video(self, job_id: str, video: VideoResult, approval: ApprovalRecord,
-                   approved_script: AdScript) -> FinalResult:
+                   approved_script: AdScript, *, product_name: str | None = None) -> FinalResult:
+        """HITL 4 승인본을 저장한다. product_name은 C가 selected_product.name을 넘긴다."""
         if (video.status != "COMPLETED"
                 or video.operation_id != video_operation_id(job_id, video.video_version)
                 or (approval.job_id, approval.stage, approval.action, approval.target_hash)
                 != (job_id, "video", "approve", video.video_sha256)):
             raise ValueError("완성 영상과 일치하는 보관 승인이 필요합니다.")
         op = f"{job_id}:save:{video.video_version}"
-        result = FinalResult.model_validate(self._send(
-            "save-video", job_id, op, video=video.model_dump(mode="json"),
-            approval=approval.model_dump(mode="json"), product_id=approved_script.product_id,
-            script_version=approved_script.version))
+        if self.mode == "live":
+            data = self.call("save-video", save_payload(
+                job_id=job_id, video=video, approval=approval, product_id=approved_script.product_id,
+                script_version=approved_script.version, product_name=product_name,
+                video_bytes=self._approved_bytes(video)))
+        else:
+            data = self._send("save-video", job_id, op, video=video.model_dump(mode="json"),
+                              approval=approval.model_dump(mode="json"),
+                              product_id=approved_script.product_id,
+                              script_version=approved_script.version)
+        result = FinalResult.model_validate({k: data.get(k) for k in FINAL_FIELDS})
         if (result.job_id, result.product_id, result.script_version, result.video_version) != (
                 job_id, approved_script.product_id, approved_script.version, video.video_version):
             raise ValueError("저장 결과 불일치")
+        if self.mode == "live":
+            self._write_receipt(op, data)
         return result
+
+    def compensate_save(self, result: FinalResult, reason: str) -> str:
+        """저장한 영상과 정보 파일을 Drive 휴지통으로 옮긴다.
+
+        반환값: COMPENSATED(모두 이동) 또는 MANUAL_REQUIRED(사람 확인 필요).
+        자동으로 다시 시도하지 않는다. mock은 외부 파일이 없으므로 호출 없이 COMPENSATED.
+        """
+        if self.mode == "mock":
+            return "COMPENSATED"
+        receipt = self._read_receipt(f"{result.job_id}:save:{result.video_version}")
+        if receipt is not None and receipt.get("drive_file_id") != result.drive_file_id:
+            raise ValueError("저장 영수증과 보상 대상이 다릅니다.")
+        op = f"{result.job_id}:compensate:{result.video_version}"
+        data = self._send("save-video", result.job_id, op, action="compensate",
+                          video_version=result.video_version, drive_file_id=result.drive_file_id,
+                          info_file_id=(receipt or {}).get("info_file_id"), reason=reason)
+        status = data.get("status")
+        if (data.get("job_id"), data.get("video_version")) != (result.job_id, result.video_version) \
+                or status not in ("COMPENSATED", "MANUAL_REQUIRED"):
+            raise ValueError("보상 결과 불일치")
+        return status
+
+    # -- live 전용: 승인 파일과 저장 영수증 --
+
+    def _approved_bytes(self, video: VideoResult) -> bytes:
+        digest = video.video_sha256 or ""
+        if video.artifact_ref != f"{PREFIX}{digest}.mp4":
+            raise ValueError("승인 영상 파일 참조가 아닙니다.")
+        # Read once and hash those same bytes, so what is sent is what was approved.
+        data = (self.root / f"{digest}.mp4").read_bytes()
+        if data[4:8] != b"ftyp" or hashlib.sha256(data).hexdigest() != digest:
+            raise ValueError("승인 후 영상 파일이 바뀌었습니다.")
+        return data
+
+    def _receipt_path(self, op: str) -> Path:
+        return self.root / "receipts" / f"{op.replace(':', '_')}.json"
+
+    def _write_receipt(self, op: str, data: dict) -> None:
+        path = self._receipt_path(op)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        temporary.replace(path)
+
+    def _read_receipt(self, op: str) -> dict | None:
+        path = self._receipt_path(op)
+        return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None

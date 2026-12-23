@@ -1,6 +1,5 @@
 """Record a local HITL 4 approval and prepare its private WF06 test payload."""
 import argparse
-import base64
 import hashlib
 import json
 from datetime import datetime, timezone
@@ -11,6 +10,7 @@ from app.database.store import SQLiteStore
 from app.orchestration.mock_workflow import MockWorkflow
 from app.shared.schemas import ApprovalRecord, VideoResult
 from app.video.artifact import verified_review_file
+from app.video.service import save_payload
 
 
 def approve_preview(root: Path, job_id: str, target_hash: str, actor_id: str) -> Path:
@@ -56,13 +56,11 @@ def approve_preview(root: Path, job_id: str, target_hash: str, actor_id: str) ->
             if hashlib.sha256(video_bytes).hexdigest() != target_hash:
                 raise ValueError("승인한 MP4의 해시가 변경됐습니다.")
         output = root / f"{job_id}-wf06.json"
-        output.write_text(json.dumps({
-            "job_id": job_id, "operation_id": f"{job_id}:save:{video.video_version}",
-            "mode": "live", "approval": approval.model_dump(mode="json"),
-            "video": video.model_dump(mode="json"),
-            "info": payload.get("video_info", {}),
-            "file_base64": base64.b64encode(video_bytes).decode("ascii"),
-        }), encoding="utf-8")
+        # 별도 생성 영상에는 승인 대본이 없으므로 상품 ID는 PREVIEW, 대본 버전은 1로 둔다.
+        output.write_text(json.dumps(save_payload(
+            job_id=job_id, video=video, approval=approval, product_id="PREVIEW", script_version=1,
+            product_name=payload.get("video_info", {}).get("product_name"), video_bytes=video_bytes,
+        )), encoding="utf-8")
         return output
     finally:
         db.connection.close()

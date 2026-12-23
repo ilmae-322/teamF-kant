@@ -1,5 +1,20 @@
 # D · 로컬 n8n 영상 워크플로우
 
+## WF06 실제 작업 연결과 보상 처리
+
+**저장.** LangGraph의 `save_video`(D의 `app/video/service.py`, `mode="live"`)가 승인된 MP4를 읽어 같은 바이트의 SHA-256을 다시 확인한 뒤 WF06(`save-video`)으로 보낸다. 미리보기(`preview-`) 작업뿐 아니라 실제 작업 ID도 받는다.
+
+- 요청에는 `product_id`, `script_version`, `info.product_name`이 들어간다. 응답 `data`의 앞부분은 `FinalResult` 필드(`job_id`, `product_id`, `script_version`, `video_version`, `drive_file_id`, `drive_url`)이고, 나머지(정보 파일 ID, 해시, 크기)는 D의 저장 영수증(`artifacts/hitl4/receipts/`)에 남긴다.
+- 제품명은 C가 `save_video(..., product_name=selected_product.name)`으로 넘긴다. 공통 `VideoService` 규격은 바꾸지 않았고, 넘기지 않으면 `기록 없음`으로 적힌다.
+- MP4는 11 MB까지 보낸다. base64로 늘어나도 n8n 기본 요청 한도(16 MB) 안이다. 더 큰 영상은 별도 업로드 방식이 필요하다.
+
+**보상.** 저장 뒤 단계(예: Sheets 기록)가 실패하면 C가 `compensate_save(final_result, reason)`을 호출한다. 같은 웹훅에 `action: "compensate"`로 보내며, 작업 ID는 `<job_id>:compensate:<버전>`이다.
+
+- 영상과 정보 파일을 **휴지통으로 옮긴다**(영구 삭제 아님). 사람이 30일 안에 되살릴 수 있다.
+- 모두 옮겨지면 `COMPENSATED`, 하나라도 실패하면 `MANUAL_REQUIRED`를 돌려준다. 자동으로 다시 시도하지 않는다.
+- `Drive 휴지통으로 이동` 노드에도 Drive 자격증명을 지정한다.
+- `JobStatus`에는 아직 `COMPENSATED`가 없다. 공통 스키마라 C·팀 협의 후 추가한다. 그 전까지 C는 이 반환값을 감사 기록에 남긴다.
+
 ## Drive 영상 정보 정리 (WF06)
 
 WF06-dev는 승인본 MP4를 올리고 해시가 맞으면, 같은 폴더에 `kant_<제품명>_v<버전>_<해시 12자리>_정보.txt`를 함께 올린다.

@@ -27,11 +27,11 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        240,
+        370,
         0
       ],
       "parameters": {
-        "jsCode": "const { createHash } = require('crypto');\nconst body = $input.first().json.body ?? {};\nconst payload = body;\nconst { video, approval, operation_id, job_id, file_base64 } = payload;\nconst digest = video?.video_sha256;\nconst hasApprovedHash = /^[a-f0-9]{64}$/.test(digest ?? '') &&\n  approval?.target_hash === digest && approval.stage === 'video' &&\n  approval.action === 'approve' && approval.job_id === job_id &&\n  typeof approval.review_id === 'string' && typeof approval.actor_id === 'string';\nif (payload.mode !== 'live' || !hasApprovedHash || video.status !== 'COMPLETED' ||\n    !/^preview-[a-zA-Z0-9-]+$/.test(job_id) || !Number.isSafeInteger(video.video_version) ||\n    video.video_version < 1 || video.operation_id !== job_id + ':video:' + video.video_version ||\n    operation_id !== job_id + ':save:' + video.video_version) {\n  throw new Error('승인된 테스트 작업만 저장할 수 있습니다.');\n}\nif (typeof file_base64 !== 'string' || file_base64.length > 8_000_000 ||\n    !/^[A-Za-z0-9+/]+={0,2}$/.test(file_base64)) {\n  throw new Error('MP4 입력을 확인하세요.');\n}\nconst bytes = Buffer.from(file_base64, 'base64');\nif (bytes.subarray(4, 8).toString() !== 'ftyp' || createHash('sha256').update(bytes).digest('hex') !== digest) {\n  throw new Error('승인된 영상과 입력 영상이 일치하지 않습니다.');\n}\n// Video length comes from the approved bytes (moov/mvhd), not from the request.\nconst mp4Seconds = buf => {\n  const box = (start, end, type) => {\n    for (let i = start; i + 8 <= end;) {\n      let size = buf.readUInt32BE(i), head = 8;\n      if (size === 1) { if (i + 16 > end) return null; size = Number(buf.readBigUInt64BE(i + 8)); head = 16; }\n      else if (size === 0) size = end - i;\n      if (size < head || i + size > end) return null;\n      if (buf.toString('latin1', i + 4, i + 8) === type) return { start: i + head, end: i + size };\n      i += size;\n    }\n    return null;\n  };\n  const moov = box(0, buf.length, 'moov');\n  const mvhd = moov && box(moov.start, moov.end, 'mvhd');\n  if (!mvhd) return null;\n  const o = mvhd.start + 4, v1 = buf[mvhd.start] === 1;\n  if (o + (v1 ? 28 : 16) > mvhd.end) return null;\n  const scale = buf.readUInt32BE(o + (v1 ? 16 : 8));\n  const units = v1 ? Number(buf.readBigUInt64BE(o + 20)) : buf.readUInt32BE(o + 12);\n  return scale > 0 ? Math.round(units / scale * 10) / 10 : null;\n};\nconst info = payload.info ?? {};\nconst name = typeof info.product_name === 'string' ? info.product_name.trim() : '';\nif (name.length > 80 || /[\\u0000-\\u001f\\u007f]/.test(name)) throw new Error('제품명을 확인하세요.');\nconst provider_task_id = video.provider_task_id;\nif (typeof provider_task_id !== 'string' || !/^[A-Za-z0-9:_-]{1,200}$/.test(provider_task_id)) {\n  throw new Error('Higgsfield 작업 ID를 확인하세요.');\n}\nconst video_info = { product_name: name || null, duration_seconds: mp4Seconds(bytes) };\nconst safe = (name || 'product').replace(/[\\\\/:*?\"<>|]/g, '').replace(/\\s+/g, '_').slice(0, 40);\nconst base = 'kant_' + safe + '_v' + video.video_version + '_' + digest.slice(0, 12);\nconst filename = base + '.mp4';\nconst data = await this.helpers.prepareBinaryData(bytes, filename, 'video/mp4');\nreturn [{ json: { job_id, operation_id, digest, filename, info_filename: base + '_정보.txt',\n  video_version: video.video_version, actor_id: approval.actor_id, provider_task_id, video_info },\n  binary: { data } }];"
+        "jsCode": "const { createHash } = require('crypto');\nconst body = $input.first().json.body ?? {};\nconst payload = body;\nconst { video, approval, operation_id, job_id, file_base64, product_id, script_version } = payload;\nconst digest = video?.video_sha256;\nconst hasApprovedHash = /^[a-f0-9]{64}$/.test(digest ?? '') &&\n  approval?.target_hash === digest && approval.stage === 'video' &&\n  approval.action === 'approve' && approval.job_id === job_id &&\n  typeof approval.review_id === 'string' && typeof approval.actor_id === 'string';\nif (payload.mode !== 'live' || !hasApprovedHash || video.status !== 'COMPLETED' ||\n    !/^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/.test(job_id) || !Number.isSafeInteger(video.video_version) ||\n    typeof product_id !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(product_id) ||\n    !Number.isSafeInteger(script_version) || script_version < 1 ||\n    video.video_version < 1 || video.operation_id !== job_id + ':video:' + video.video_version ||\n    operation_id !== job_id + ':save:' + video.video_version) {\n  throw new Error('승인된 테스트 작업만 저장할 수 있습니다.');\n}\nif (typeof file_base64 !== 'string' || file_base64.length > 15_000_000 ||\n    !/^[A-Za-z0-9+/]+={0,2}$/.test(file_base64)) {\n  throw new Error('MP4 입력을 확인하세요.');\n}\nconst bytes = Buffer.from(file_base64, 'base64');\nif (bytes.subarray(4, 8).toString() !== 'ftyp' || createHash('sha256').update(bytes).digest('hex') !== digest) {\n  throw new Error('승인된 영상과 입력 영상이 일치하지 않습니다.');\n}\n// Video length comes from the approved bytes (moov/mvhd), not from the request.\nconst mp4Seconds = buf => {\n  const box = (start, end, type) => {\n    for (let i = start; i + 8 <= end;) {\n      let size = buf.readUInt32BE(i), head = 8;\n      if (size === 1) { if (i + 16 > end) return null; size = Number(buf.readBigUInt64BE(i + 8)); head = 16; }\n      else if (size === 0) size = end - i;\n      if (size < head || i + size > end) return null;\n      if (buf.toString('latin1', i + 4, i + 8) === type) return { start: i + head, end: i + size };\n      i += size;\n    }\n    return null;\n  };\n  const moov = box(0, buf.length, 'moov');\n  const mvhd = moov && box(moov.start, moov.end, 'mvhd');\n  if (!mvhd) return null;\n  const o = mvhd.start + 4, v1 = buf[mvhd.start] === 1;\n  if (o + (v1 ? 28 : 16) > mvhd.end) return null;\n  const scale = buf.readUInt32BE(o + (v1 ? 16 : 8));\n  const units = v1 ? Number(buf.readBigUInt64BE(o + 20)) : buf.readUInt32BE(o + 12);\n  return scale > 0 ? Math.round(units / scale * 10) / 10 : null;\n};\nconst info = payload.info ?? {};\nconst name = typeof info.product_name === 'string' ? info.product_name.trim() : '';\nif (name.length > 80 || /[\\u0000-\\u001f\\u007f]/.test(name)) throw new Error('제품명을 확인하세요.');\nconst provider_task_id = video.provider_task_id;\nif (typeof provider_task_id !== 'string' || !/^[A-Za-z0-9:_-]{1,200}$/.test(provider_task_id)) {\n  throw new Error('Higgsfield 작업 ID를 확인하세요.');\n}\nconst video_info = { product_name: name || null, duration_seconds: mp4Seconds(bytes) };\nconst safe = (name || 'product').replace(/[\\\\/:*?\"<>|]/g, '').replace(/\\s+/g, '_').slice(0, 40);\nconst base = 'kant_' + safe + '_v' + video.video_version + '_' + digest.slice(0, 12);\nconst filename = base + '.mp4';\nconst data = await this.helpers.prepareBinaryData(bytes, filename, 'video/mp4');\nreturn [{ json: { job_id, operation_id, digest, filename, product_id, script_version, info_filename: base + '_정보.txt',\n  video_version: video.video_version, actor_id: approval.actor_id, provider_task_id, video_info },\n  binary: { data } }];"
       }
     },
     {
@@ -171,7 +171,7 @@
         0
       ],
       "parameters": {
-        "jsCode": "// The MP4 is already saved and verified here. A failed info upload must not look like a\n// failed video save, or the caller could upload the video twice.\nconst verified = $('Drive 파일과 승인 해시 대조').first().json;\nconst made = $('영상 정보 파일 만들기').first().json;\nconst info = $input.first().json;\nconst id = typeof info.id === 'string' && /^[A-Za-z0-9_-]+$/.test(info.id) ? info.id : null;\nreturn [{ json: { ...verified, data: { ...verified.data, video_info: made.video_info,\n  info_file_id: id, info_file_url: id ? 'https://drive.google.com/file/d/' + id + '/view' : null },\n  ...(id ? {} : { warning: { code: 'INFO_UPLOAD_FAILED', message: '영상은 저장됨 · 정보 파일만 다시 올리세요.' } }) } }];"
+        "jsCode": "// The MP4 is already saved and verified here. A failed info upload must not look like a\n// failed video save, or the caller could upload the video twice.\nconst verified = $('Drive 파일과 승인 해시 대조').first().json;\nconst made = $('영상 정보 파일 만들기').first().json;\nconst info = $input.first().json;\nconst id = typeof info.id === 'string' && /^[A-Za-z0-9_-]+$/.test(info.id) ? info.id : null;\nconst approved = $('승인과 파일 해시 확인').first().json;\n// The FinalResult fields first; the rest is D's receipt (info file, hash, size).\nreturn [{ json: { ...verified, data: { job_id: approved.job_id, product_id: approved.product_id,\n  script_version: approved.script_version, video_version: approved.video_version,\n  ...verified.data, video_info: made.video_info,\n  info_file_id: id, info_file_url: id ? 'https://drive.google.com/file/d/' + id + '/view' : null },\n  ...(id ? {} : { warning: { code: 'INFO_UPLOAD_FAILED', message: '영상은 저장됨 · 정보 파일만 다시 올리세요.' } }) } }];"
       }
     },
     {
@@ -187,6 +187,103 @@
         "respondWith": "firstIncomingItem",
         "options": {}
       }
+    },
+    {
+      "name": "보상 요청인가?",
+      "id": "62b45136-d458-4957-ab72-000000000011",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        120,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "62b45136-d458-4957-ab72-000000000021",
+              "leftValue": "={{ $json.body?.action }}",
+              "rightValue": "compensate",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "보상 요청 확인",
+      "id": "62b45136-d458-4957-ab72-000000000012",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        370,
+        300
+      ],
+      "parameters": {
+        "jsCode": "// Compensation: move the saved video (and its info file) to the Drive trash.\n// Trash, not permanent delete, so a person can still restore it.\nconst b = $input.first().json.body ?? {};\nconst id = /^[A-Za-z0-9_-]{10,200}$/;\nconst { job_id, video_version, operation_id, drive_file_id, info_file_id, reason } = b;\nif (b.mode !== 'live' || b.action !== 'compensate' || typeof job_id !== 'string' ||\n    !/^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/.test(job_id) || !Number.isSafeInteger(video_version) ||\n    video_version < 1 || operation_id !== job_id + ':compensate:' + video_version ||\n    !id.test(drive_file_id ?? '') || (info_file_id != null && !id.test(info_file_id)) ||\n    typeof reason !== 'string' || !reason.trim() || reason.length > 200) {\n  throw new Error('보상 요청 조건을 확인하세요.');\n}\nconst files = [{ kind: 'video', file_id: drive_file_id }];\nif (info_file_id) files.push({ kind: 'info', file_id: info_file_id });\nreturn files.map(file => ({ json: { job_id, video_version, operation_id, ...file } }));"
+      }
+    },
+    {
+      "id": "62b45136-d458-4957-ab72-000000000013",
+      "name": "Drive 휴지통으로 이동",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        620,
+        300
+      ],
+      "parameters": {
+        "resource": "file",
+        "operation": "deleteFile",
+        "fileId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.file_id }}"
+        },
+        "options": {
+          "deletePermanently": false
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": false
+    },
+    {
+      "name": "보상 결과 정리",
+      "id": "62b45136-d458-4957-ab72-000000000014",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        870,
+        300
+      ],
+      "parameters": {
+        "jsCode": "// COMPENSATED only when every saved file reached the trash; otherwise a person checks.\nconst asked = $('보상 요청 확인').all().map(item => item.json);\nconst done = $input.all().map(item => item.json);\nconst trashed = [], failed = [];\nasked.forEach((file, i) => (done[i]?.success === true && !done[i]?.error ? trashed : failed).push(file.kind));\nconst first = asked[0];\nreturn [{ json: { ok: true, operation_id: first.operation_id, data: {\n  job_id: first.job_id, video_version: first.video_version,\n  status: failed.length ? 'MANUAL_REQUIRED' : 'COMPENSATED', trashed, failed } } }];"
+      }
+    },
+    {
+      "id": "62b45136-d458-4957-ab72-000000000015",
+      "name": "보상 결과 반환",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1120,
+        300
+      ],
+      "parameters": {
+        "respondWith": "firstIncomingItem",
+        "options": {}
+      }
     }
   ],
   "connections": {
@@ -194,7 +291,7 @@
       "main": [
         [
           {
-            "node": "승인과 파일 해시 확인",
+            "node": "보상 요청인가?",
             "type": "main",
             "index": 0
           }
@@ -283,6 +380,57 @@
         [
           {
             "node": "영상 정보 파일 만들기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "보상 요청인가?": {
+      "main": [
+        [
+          {
+            "node": "보상 요청 확인",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "승인과 파일 해시 확인",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "보상 요청 확인": {
+      "main": [
+        [
+          {
+            "node": "Drive 휴지통으로 이동",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Drive 휴지통으로 이동": {
+      "main": [
+        [
+          {
+            "node": "보상 결과 정리",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "보상 결과 정리": {
+      "main": [
+        [
+          {
+            "node": "보상 결과 반환",
             "type": "main",
             "index": 0
           }
