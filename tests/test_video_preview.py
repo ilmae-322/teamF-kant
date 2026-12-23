@@ -32,6 +32,22 @@ class VideoPreviewTest(unittest.TestCase):
             ):
                 self._check_preview(TestClient, db, root, job, digest, sample)
 
+    def test_video_info_reaches_wf06_payload(self):
+        import json
+
+        from app.video.approve_preview import approve_preview
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "original.mp4"
+            source.write_bytes(bytes.fromhex("00000018667479706d703432") + b"info bytes")
+            preview, job, digest = prepare_preview(source, root, "info-task", product_name=" 접이식 텀블러 ")
+            self.assertIn("접이식 텀블러", preview.read_text(encoding="utf-8"))
+            payload = json.loads(approve_preview(root, job, digest, "tester").read_text(encoding="utf-8"))
+            self.assertEqual(payload["info"], {"product_name": "접이식 텀블러"})
+            with self.assertRaises(ValueError):
+                prepare_preview(source, root, "bad-task", product_name="a\nb")
+
     def _check_preview(self, test_client, db, root, job, digest, sample):
         app = create_app(MockWorkflow(db))
         headers = {"Authorization": "Bearer test-preview-token"}

@@ -1,5 +1,22 @@
 # D · 로컬 n8n 영상 워크플로우
 
+## Drive 영상 정보 정리 (WF06)
+
+WF06-dev는 승인본 MP4를 올리고 해시가 맞으면, 같은 폴더에 `kant_<제품명>_v<버전>_<해시 12자리>_정보.txt`를 함께 올린다.
+
+| 항목 | 출처 |
+|---|---|
+| 영상 길이 | WF06이 승인된 MP4의 `moov/mvhd`에서 직접 계산 (요청값을 믿지 않음) |
+| 제품명 | WF06 요청의 `info.product_name` |
+| 사용 크레딧 | WF06이 저장 직후 `video.provider_task_id`로 Higgsfield `job_status`를 한 번 조회해 `payment.credits`를 읽음 |
+
+- 영상 파일 이름도 `kant_<제품명>_v<버전>_<해시 12자리>.mp4`로 바뀐다.
+- 크레딧 조회는 읽기 전용이고 재시도하지 않는다. 조회가 실패하거나 작업 ID가 다르면 `사용 크레딧: 기록 없음`으로 적고 저장은 그대로 진행한다. 공통 스키마와 WF05는 바꾸지 않는다.
+- `Higgsfield 사용 크레딧 조회` 노드에는 WF05와 같은 Higgsfield MCP OAuth2 자격증명을 지정한다.
+- 정보 파일 업로드가 실패해도 영상 저장은 성공으로 응답하고 `warning.code = INFO_UPLOAD_FAILED`를 붙인다. 영상을 다시 올리지 말고 정보 파일만 다시 올린다.
+- 로컬 검수에서는 `python -m ui.video_review <MP4> --task-id <작업 ID> --product-name "<제품명>"`으로 입력하면 `approve_preview`가 만든 WF06 입력에 `info`로 들어간다.
+- 정보 파일 업로드 노드도 실제 계정의 Drive 자격증명과 폴더 ID(`CONFIGURE_DRIVE_FOLDER_ID`)를 지정해야 한다.
+
 ## WF06 승인본 실제 저장 시험
 
 [WF06-dev.json](WF06-dev.json)은 테스트용 승인 기록과 MP4 바이트를 받은 뒤 SHA-256을 대조한다. Google Drive에 업로드한 파일을 동일한 자격증명으로 다시 내려받아 승인본 해시와 일치할 때 파일 ID와 링크를 반환한다. 워크플로우를 가져온 뒤 Webhook Header Auth와 두 Drive 노드의 자격증명을 지정한다.

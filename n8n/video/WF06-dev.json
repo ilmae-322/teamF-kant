@@ -31,7 +31,7 @@
         0
       ],
       "parameters": {
-        "jsCode": "const { createHash } = require('crypto');\nconst body = $input.first().json.body ?? {};\nconst payload = body;\nconst { video, approval, operation_id, job_id, file_base64 } = payload;\nconst digest = video?.video_sha256;\nconst hasApprovedHash = /^[a-f0-9]{64}$/.test(digest ?? '') &&\n  approval?.target_hash === digest && approval.stage === 'video' &&\n  approval.action === 'approve' && approval.job_id === job_id &&\n  typeof approval.review_id === 'string' && typeof approval.actor_id === 'string';\nif (payload.mode !== 'live' || !hasApprovedHash || video.status !== 'COMPLETED' ||\n    !/^preview-[a-zA-Z0-9-]+$/.test(job_id) || !Number.isSafeInteger(video.video_version) ||\n    video.video_version < 1 || video.operation_id !== job_id + ':video:' + video.video_version ||\n    operation_id !== job_id + ':save:' + video.video_version) {\n  throw new Error('승인된 테스트 작업만 저장할 수 있습니다.');\n}\nif (typeof file_base64 !== 'string' || file_base64.length > 8_000_000 ||\n    !/^[A-Za-z0-9+/]+={0,2}$/.test(file_base64)) {\n  throw new Error('MP4 입력을 확인하세요.');\n}\nconst bytes = Buffer.from(file_base64, 'base64');\nif (bytes.subarray(4, 8).toString() !== 'ftyp' || createHash('sha256').update(bytes).digest('hex') !== digest) {\n  throw new Error('승인된 영상과 입력 영상이 일치하지 않습니다.');\n}\nconst filename = 'hitl4-' + job_id + '-' + digest.slice(0, 12) + '.mp4';\nconst data = await this.helpers.prepareBinaryData(bytes, filename, 'video/mp4');\nreturn [{ json: { job_id, operation_id, digest, filename }, binary: { data } }];"
+        "jsCode": "const { createHash } = require('crypto');\nconst body = $input.first().json.body ?? {};\nconst payload = body;\nconst { video, approval, operation_id, job_id, file_base64 } = payload;\nconst digest = video?.video_sha256;\nconst hasApprovedHash = /^[a-f0-9]{64}$/.test(digest ?? '') &&\n  approval?.target_hash === digest && approval.stage === 'video' &&\n  approval.action === 'approve' && approval.job_id === job_id &&\n  typeof approval.review_id === 'string' && typeof approval.actor_id === 'string';\nif (payload.mode !== 'live' || !hasApprovedHash || video.status !== 'COMPLETED' ||\n    !/^preview-[a-zA-Z0-9-]+$/.test(job_id) || !Number.isSafeInteger(video.video_version) ||\n    video.video_version < 1 || video.operation_id !== job_id + ':video:' + video.video_version ||\n    operation_id !== job_id + ':save:' + video.video_version) {\n  throw new Error('승인된 테스트 작업만 저장할 수 있습니다.');\n}\nif (typeof file_base64 !== 'string' || file_base64.length > 8_000_000 ||\n    !/^[A-Za-z0-9+/]+={0,2}$/.test(file_base64)) {\n  throw new Error('MP4 입력을 확인하세요.');\n}\nconst bytes = Buffer.from(file_base64, 'base64');\nif (bytes.subarray(4, 8).toString() !== 'ftyp' || createHash('sha256').update(bytes).digest('hex') !== digest) {\n  throw new Error('승인된 영상과 입력 영상이 일치하지 않습니다.');\n}\n// Video length comes from the approved bytes (moov/mvhd), not from the request.\nconst mp4Seconds = buf => {\n  const box = (start, end, type) => {\n    for (let i = start; i + 8 <= end;) {\n      let size = buf.readUInt32BE(i), head = 8;\n      if (size === 1) { if (i + 16 > end) return null; size = Number(buf.readBigUInt64BE(i + 8)); head = 16; }\n      else if (size === 0) size = end - i;\n      if (size < head || i + size > end) return null;\n      if (buf.toString('latin1', i + 4, i + 8) === type) return { start: i + head, end: i + size };\n      i += size;\n    }\n    return null;\n  };\n  const moov = box(0, buf.length, 'moov');\n  const mvhd = moov && box(moov.start, moov.end, 'mvhd');\n  if (!mvhd) return null;\n  const o = mvhd.start + 4, v1 = buf[mvhd.start] === 1;\n  if (o + (v1 ? 28 : 16) > mvhd.end) return null;\n  const scale = buf.readUInt32BE(o + (v1 ? 16 : 8));\n  const units = v1 ? Number(buf.readBigUInt64BE(o + 20)) : buf.readUInt32BE(o + 12);\n  return scale > 0 ? Math.round(units / scale * 10) / 10 : null;\n};\nconst info = payload.info ?? {};\nconst name = typeof info.product_name === 'string' ? info.product_name.trim() : '';\nif (name.length > 80 || /[\\u0000-\\u001f\\u007f]/.test(name)) throw new Error('제품명을 확인하세요.');\nconst provider_task_id = video.provider_task_id;\nif (typeof provider_task_id !== 'string' || !/^[A-Za-z0-9:_-]{1,200}$/.test(provider_task_id)) {\n  throw new Error('Higgsfield 작업 ID를 확인하세요.');\n}\nconst video_info = { product_name: name || null, duration_seconds: mp4Seconds(bytes) };\nconst safe = (name || 'product').replace(/[\\\\/:*?\"<>|]/g, '').replace(/\\s+/g, '_').slice(0, 40);\nconst base = 'kant_' + safe + '_v' + video.video_version + '_' + digest.slice(0, 12);\nconst filename = base + '.mp4';\nconst data = await this.helpers.prepareBinaryData(bytes, filename, 'video/mp4');\nreturn [{ json: { job_id, operation_id, digest, filename, info_filename: base + '_정보.txt',\n  video_version: video.video_version, actor_id: approval.actor_id, provider_task_id, video_info },\n  binary: { data } }];"
       }
     },
     {
@@ -96,12 +96,91 @@
       }
     },
     {
+      "id": "62b45136-d458-4957-ab72-000000000010",
+      "name": "Higgsfield 사용 크레딧 조회",
+      "type": "@n8n/n8n-nodes-langchain.mcpClient",
+      "typeVersion": 1.1,
+      "position": [
+        1250,
+        0
+      ],
+      "parameters": {
+        "endpointUrl": "https://mcp.higgsfield.ai/mcp",
+        "authentication": "mcpOAuth2Api",
+        "tool": {
+          "__rl": true,
+          "mode": "list",
+          "value": "job_status"
+        },
+        "inputMode": "json",
+        "jsonInput": "={{ JSON.stringify({ jobId: $('승인과 파일 해시 확인').first().json.provider_task_id }) }}",
+        "options": {}
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": false
+    },
+    {
+      "name": "영상 정보 파일 만들기",
+      "id": "62b45136-d458-4957-ab72-000000000007",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1500,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Runs only after the uploaded MP4 matched the approved hash.\nconst approved = $('승인과 파일 해시 확인').first().json;\nconst saved = $('Drive 파일과 승인 해시 대조').first().json;\n// Same response shape as WF05. Credits count only when the job id matches.\nconst response = $input.first().json ?? {};\nlet status = response.structuredContent ?? response;\ntry { if (status.content?.[0]?.type === 'text') status = JSON.parse(status.content[0].text); } catch { status = {}; }\nconst job = status?.generation ?? status?.job ?? status;\nconst charged = job?.payment?.credits;\nconst credits = !response.isError && !response.error && (job?.id ?? job?.jobId) === approved.provider_task_id &&\n  Number.isFinite(charged) && charged >= 0 ? charged : null;\nconst v = { ...approved.video_info, credits_used: credits };\nconst show = (value, unit) => value === null || value === undefined ? '기록 없음' : value + unit;\nconst text = [\n  'kant 영상 정보',\n  '',\n  '제품명: ' + (v.product_name ?? '기록 없음'),\n  '영상 길이: ' + show(v.duration_seconds, '초'),\n  '사용 크레딧: ' + show(v.credits_used, ''),\n  '',\n  '영상 파일: ' + approved.filename,\n  'Drive 링크: ' + saved.data.drive_url,\n  '영상 버전: ' + approved.video_version,\n  '작업 ID: ' + approved.job_id,\n  '승인자: ' + approved.actor_id,\n  'SHA-256: ' + saved.data.video_sha256,\n  '저장 시각: ' + new Date().toISOString(),\n  '',\n].join('\\n');\nconst data = await this.helpers.prepareBinaryData(Buffer.from(text, 'utf8'), approved.info_filename, 'text/plain');\nreturn [{ json: { ...saved, info_filename: approved.info_filename, video_info: v }, binary: { data } }];"
+      }
+    },
+    {
+      "id": "62b45136-d458-4957-ab72-000000000008",
+      "name": "Drive에 영상 정보 저장",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1750,
+        0
+      ],
+      "retryOnFail": false,
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "resource": "file",
+        "operation": "upload",
+        "inputDataFieldName": "data",
+        "name": "={{ $json.info_filename }}",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "CONFIGURE_DRIVE_FOLDER_ID"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "저장 결과 정리",
+      "id": "62b45136-d458-4957-ab72-000000000009",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2000,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// The MP4 is already saved and verified here. A failed info upload must not look like a\n// failed video save, or the caller could upload the video twice.\nconst verified = $('Drive 파일과 승인 해시 대조').first().json;\nconst made = $('영상 정보 파일 만들기').first().json;\nconst info = $input.first().json;\nconst id = typeof info.id === 'string' && /^[A-Za-z0-9_-]+$/.test(info.id) ? info.id : null;\nreturn [{ json: { ...verified, data: { ...verified.data, video_info: made.video_info,\n  info_file_id: id, info_file_url: id ? 'https://drive.google.com/file/d/' + id + '/view' : null },\n  ...(id ? {} : { warning: { code: 'INFO_UPLOAD_FAILED', message: '영상은 저장됨 · 정보 파일만 다시 올리세요.' } }) } }];"
+      }
+    },
+    {
       "id": "62b45136-d458-4957-ab72-000000000006",
       "name": "검증 결과 반환",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.4,
       "position": [
-        1250,
+        2250,
         0
       ],
       "parameters": {
@@ -159,7 +238,51 @@
       "main": [
         [
           {
+            "node": "Higgsfield 사용 크레딧 조회",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "영상 정보 파일 만들기": {
+      "main": [
+        [
+          {
+            "node": "Drive에 영상 정보 저장",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Drive에 영상 정보 저장": {
+      "main": [
+        [
+          {
+            "node": "저장 결과 정리",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "저장 결과 정리": {
+      "main": [
+        [
+          {
             "node": "검증 결과 반환",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Higgsfield 사용 크레딧 조회": {
+      "main": [
+        [
+          {
+            "node": "영상 정보 파일 만들기",
             "type": "main",
             "index": 0
           }

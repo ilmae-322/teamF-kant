@@ -60,6 +60,7 @@ def approve_preview(root: Path, job_id: str, target_hash: str, actor_id: str) ->
             "job_id": job_id, "operation_id": f"{job_id}:save:{video.video_version}",
             "mode": "live", "approval": approval.model_dump(mode="json"),
             "video": video.model_dump(mode="json"),
+            "info": payload.get("video_info", {}),
             "file_base64": base64.b64encode(video_bytes).decode("ascii"),
         }), encoding="utf-8")
         return output

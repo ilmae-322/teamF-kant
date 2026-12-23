@@ -15,7 +15,7 @@
 
 ### 별도로 생성한 영상 검수
 
-`python -m ui.video_review <MP4 경로> --task-id <Higgsfield 작업 ID>`를 실행하면 `artifacts/hitl4/`에 검수용 영상, HTML 미리보기와 SQLite 검토 레코드가 만들어진다. HTML에 표시된 SHA-256은 HITL 4의 `target_hash`와 같다. 이 경로로 가져온 영상은 검수 시연용이다.
+`python -m ui.video_review <MP4 경로> --task-id <Higgsfield 작업 ID> [--product-name <제품명>]`를 실행하면 `artifacts/hitl4/`에 검수용 영상, HTML 미리보기와 SQLite 검토 레코드가 만들어진다. HTML에 표시된 SHA-256은 HITL 4의 `target_hash`와 같다. 이 경로로 가져온 영상은 검수 시연용이다.
 
 API 검증에는 `WORKFLOW_DB_PATH=artifacts/hitl4/preview.db`를 사용한다. 인증된 `GET /jobs/{job_id}/review/video`는 현재 HITL 4의 영상·버전·해시가 일치할 때 MP4를 반환한다. 파일 또는 검토 대상이 바뀌면 재생을 차단한다.
 
