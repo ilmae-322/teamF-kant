@@ -119,7 +119,7 @@
         "tool": {
           "__rl": true,
           "mode": "list",
-          "value": ""
+          "value": "job_status"
         },
         "inputMode": "json",
         "jsonInput": "={{ JSON.stringify($json.tool_input) }}",

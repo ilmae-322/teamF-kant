@@ -1,5 +1,11 @@
 # D · 로컬 n8n 영상 워크플로우
 
+## Cloud에서 확인한 연결 범위
+
+개인 Cloud 프로젝트에서 Higgsfield MCP OAuth2 인증과 도구 목록 조회에 성공했다. WF04에 `generate_video`, WF05에 `job_status`를 지정하고 화면을 다시 열어 확인했다. 로컬 Docker와 Cloud는 별도 인스턴스다. 공유 JSON에는 인증 정보가 없으므로 다른 환경에서는 각자 자격증명을 선택한다.
+
+실제 호출과 응답 변환은 아직 검증하지 않았다. 두 MCP 노드는 모의 실행 경로에 연결되지 않았고 워크플로우는 게시하지 않았다. WF06은 로컬 전용이다.
+
 | 순서 | n8n 3.7.4 로컬 화면 | 수동 테스트 결과 |
 |---|---|---|
 | 1 | [WF04 제작 요청](http://localhost:5678/workflow/TFVideoDraft04V1) | 승인 샘플 → 모의 작업 ID와 PROCESSING |

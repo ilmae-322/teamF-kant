@@ -141,7 +141,7 @@
         "tool": {
           "__rl": true,
           "mode": "list",
-          "value": ""
+          "value": "generate_video"
         },
         "inputMode": "json",
         "jsonInput": "={{ JSON.stringify($json.tool_input) }}",
