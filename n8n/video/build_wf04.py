@@ -1,6 +1,6 @@
 """WF04.json(운영 경로 generate-video)을 WF04.json 모의 노드와 WF04-dev.json 실제 제출 노드로 만든다.
 
-mode = live 요청만 실제 경로(승인 검증 → 임시 한도 → GPT 띄어쓰기 정리 → Higgsfield 1건 제출)로 보내고,
+mode = live 요청만 실제 경로(승인 검증 → 임시 한도 → 승인 프롬프트로 Higgsfield 1건 제출)로 보내고,
 나머지는 기존 모의 경로로 보낸다. 한도(LIMITS)는 WF04-dev의 '승인 요청 검증' 노드에 있다.
 
     python n8n/video/build_wf04.py
@@ -19,12 +19,12 @@ LIVE_FIRST = "승인 요청 검증"
 
 NOTE = """## WF04 · generate-video (운영 경로)
 mode = mock → 모의 제출 (외부 호출 없음, 기존 시험 그대로)
-mode = live → 승인 검증 → 임시 한도 → GPT 띄어쓰기 정리 → Higgsfield 1건 제출
+mode = live → 승인 검증 → 임시 한도 → 승인 프롬프트로 Higgsfield 1건 제출
 
 임시 한도: 4초 · 480p · 최대 12크레딧 · 작업당 1번 생성 ('승인 요청 검증'의 LIMITS)
 백엔드가 claimed_operation_id로 한 번만 보낸다고 기록한 요청만 받는다. 실패해도 다시 보내지 않는다.
 실제 노드는 WF04-dev와 같다. 수정은 WF04-dev에서 하고 build_wf04.py로 다시 만든다.
-켜기 전에: Webhook Header Auth, OpenAI, Higgsfield MCP 자격증명 지정."""
+켜기 전에: Webhook Header Auth와 Higgsfield MCP 자격증명 지정."""
 
 
 def build() -> dict:
