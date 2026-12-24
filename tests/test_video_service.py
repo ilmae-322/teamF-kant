@@ -256,5 +256,50 @@ class DefaultHostsTest(unittest.TestCase):
             with self.assertRaises(Exception):
                 check_url("https://someone-else.cloudfront.net/v.mp4")
 
+
+class LiveSubmitClaimTest(unittest.TestCase):
+    def request(self):
+        from app.shared.contracts import content_hash
+        from app.shared.schemas import ApprovedScript, VideoRequest
+        approved = script()
+        record = ApprovalRecord(approval_id="a2", job_id=JOB, review_id="r2", request_id="q2",
+                                stage="script", action="approve", target_hash=content_hash(approved),
+                                actor_id="editor", created_at=datetime.now(timezone.utc))
+        return VideoRequest(job_id=JOB, operation_id=f"{JOB}:video:1", video_version=1,
+                            approved_script=ApprovedScript(script=approved, approval=record),
+                            reference_image_url=approved.reference_image_url)
+
+    def test_live_submit_is_claimed_once_and_never_resent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            n8n = FakeN8n(lambda p: {"provider_task_id": "hf-1", "status": "PROCESSING", "video_version": 1})
+            service = MockN8nVideoService(n8n, mode="live", artifact_root=Path(directory))
+            service.submit_video(self.request())
+            path, payload = n8n.calls[0]
+            self.assertEqual((path, payload["mode"]), ("generate-video", "live"))
+            self.assertEqual(payload["claimed_operation_id"], f"{JOB}:video:1")
+            with self.assertRaisesRegex(ValueError, "이미 제출한"):
+                service.submit_video(self.request())
+            self.assertEqual(len(n8n.calls), 1)
+
+    def test_failed_live_submit_keeps_its_claim(self):
+        with tempfile.TemporaryDirectory() as directory:
+            def lost(payload):
+                raise httpx.ReadTimeout("no answer")
+            service = MockN8nVideoService(FakeN8n(lost), mode="live", artifact_root=Path(directory))
+            with self.assertRaises(httpx.ReadTimeout):
+                service.submit_video(self.request())
+            with self.assertRaisesRegex(ValueError, "이미 제출한"):
+                service.submit_video(self.request())
+
+    def test_mock_submit_has_no_claim(self):
+        with tempfile.TemporaryDirectory() as directory:
+            n8n = FakeN8n(lambda p: {"provider_task_id": f"mock:{JOB}:video:1", "status": "PROCESSING",
+                                     "video_version": 1})
+            service = MockN8nVideoService(n8n, artifact_root=Path(directory))
+            service.submit_video(self.request())
+            service.submit_video(self.request())
+            self.assertNotIn("claimed_operation_id", n8n.calls[0][1])
+            self.assertFalse((Path(directory) / "claims").exists())
+
 if __name__ == "__main__":
     unittest.main()

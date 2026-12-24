@@ -5,7 +5,8 @@
   완성 영상 주소를 받으면 내려받아 HITL 4 검수 파일로 만든다. 저장은 하지 않는다.
 - 저장: 영상이 검수 파일(internal://hitl4/<sha256>.mp4)이면 실제 Drive 저장, 아니면 모의 저장.
 - 보상: 실제로 저장한 결과면 Drive 휴지통으로, 모의 결과면 아무것도 호출하지 않는다.
-`mode`는 WF04·WF05 요청에 실어 보내는 값일 뿐이다. WF04 실제 제출은 n8n 쪽에서 잠겨 있다.
+- 영상 요청: mode="live"로 만든 서비스만 실제 제출한다. 작업마다 한 번만 보내도록 기록(claim)하고,
+  기록이 이미 있으면 보내지 않는다. 한도(길이·크레딧·생성 횟수)는 WF04가 확인한다.
 """
 import base64
 import hashlib
@@ -57,8 +58,12 @@ class MockN8nVideoService:
         validate_approved_script(request.approved_script, request.job_id)
         if request.operation_id != video_operation_id(request.job_id, request.video_version):
             raise ValueError("작업 ID 불일치")
+        extra = {}
+        if self.mode == "live":
+            self._claim(request.operation_id)
+            extra["claimed_operation_id"] = request.operation_id
         data = self._send("generate-video", request.job_id, request.operation_id,
-                          request=request.model_dump(mode="json"))
+                          request=request.model_dump(mode="json"), **extra)
         result = VideoResult(operation_id=request.operation_id, **data)
         if result.video_version != request.video_version:
             raise ValueError("응답 영상 버전 불일치")
@@ -168,6 +173,20 @@ class MockN8nVideoService:
         if data[4:8] != b"ftyp" or hashlib.sha256(data).hexdigest() != digest:
             raise ValueError("승인 후 영상 파일이 바뀌었습니다.")
         return data
+
+    def _claim(self, op: str) -> None:
+        """유료 제출을 작업마다 한 번만 하도록 기록한다. 응답이 없거나 실패해도 지우지 않는다.
+
+        이미 기록이 있으면 같은 작업을 다시 보내지 않는다. 다시 만들지는 사람이 HITL 4에서 정하고,
+        그때는 video_version이 올라간 새 작업이 된다.
+        """
+        path = self.root / "claims" / f"{op.replace(':', '_')}.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            with path.open("x", encoding="utf-8") as file:
+                json.dump({"operation_id": op}, file)
+        except FileExistsError:
+            raise ValueError(f"이미 제출한 영상 작업입니다: {op}. 다시 보내지 않습니다.") from None
 
     def _receipt_path(self, op: str) -> Path:
         return self.root / "receipts" / f"{op.replace(':', '_')}.json"

@@ -4,7 +4,7 @@
 
 | 주소 | 워크플로우 | 상태 |
 |---|---|---|
-| `generate-video` | WF04 모의 | 켜짐. 실제 제출은 비용·재생성 한도 결정 전까지 잠금 |
+| `generate-video` | WF04 운영용 (모의 + 실제 제출) | 아래 'WF04 임시 한도' 참고 |
 | `check-video-status` | WF05 운영용 (모의 + 실제 조회) | 켜짐 (모의 WF05는 끔). 실제 작업 1건 조회 → 내려받기 → HITL 4 파일 해시가 원본과 일치 |
 | `save-video` | WF06 운영용 (모의 + 실제 저장 + 보상) | 켜짐. 'kant f' 실제 업로드 1회 확인 (크레딧 24, 길이 8초) |
 
@@ -16,6 +16,16 @@ WF05 실제 조회 → 상태와 result_url만 (COMPLETED 아님, 저장 없음)
 → LangGraph: HITL 4 검수 열기 (사람이 미리보기로 승인 / 수정 / 취소)
 → 승인한 경우에만 save_video → WF06: 승인 기록과 해시 재확인 → Drive 저장
 ```
+
+## WF04 운영 경로와 임시 한도 (generate-video)
+
+[WF04.json](WF04.json)은 `mode`로 나눈다. `mock`은 기존 모의 제출, `live`는 [WF04-dev.json](WF04-dev.json)과 같은 실제 경로(승인 검증 → 한도 → GPT 띄어쓰기 정리 → Higgsfield 1건 제출)다.
+
+- 임시 한도(전체 흐름 확인용, 회의 후 변경): **4초 · 480p · 최대 12크레딧 · 작업당 1번 생성**. Seedance 2.5는 4초부터 만든다.
+- 한도는 WF04-dev `승인 요청 검증` 노드 맨 위 `LIMITS` 한 곳에 있다. 숫자를 바꾸고 `python n8n/video/build_wf04.py`로 다시 만든 뒤 n8n에 다시 가져온다.
+- 크레딧은 요청 전에 정확히 알 수 없어 480p 초당 약 3크레딧으로 미리 계산한다. 실제 사용량은 WF06 영상 정보 파일에 남는다.
+- 실제 제출은 `mode="live"`로 만든 서비스만 한다. 서비스가 작업마다 한 번만 보낸다고 `<VIDEO_ARTIFACT_ROOT>/claims/`에 기록하고 `claimed_operation_id`를 실어 보낸다. 기록이 있으면 다시 보내지 않는다. 응답을 못 받아도 지우지 않는다.
+- 켜기 전: Webhook Header Auth, OpenAI, Higgsfield MCP 자격증명 지정. `generate-video` 경로는 이 워크플로우 하나만 켠다.
 
 ## WF05 운영 경로 (check-video-status)
 
