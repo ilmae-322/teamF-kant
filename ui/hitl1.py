@@ -1,11 +1,15 @@
 """Local HITL 1 review. Run from the repository root."""
 
 import hmac
+import json
+import subprocess
 from datetime import datetime, timedelta
 from pathlib import Path
 
 import streamlit as st
 
+from app.collection.creative_bridge import configured, run_once
+from app.collection.handoff import convert
 from app.collection.history import KST
 from daily.hitl import BUSY, MANUAL, READY, WAIT, Conflict, Reviews, visible
 
@@ -177,12 +181,40 @@ def main():
                 }.get(s["reason"], s["reason"])
             )
             if not locked:
+                detail = convert(json.loads(Path(s["path"]).read_text()))
+                row = next(
+                    r for r in s["pool"] if r["product"]["product_id"] == s["selected"]
+                )
+                if detail.product.model_dump(mode="json") != row["product"]:
+                    st.error("승인한 상품과 수집본이 다릅니다.")
+                    return
                 st.download_button(
                     "B 전달용 JSON 받기",
-                    Path(s["path"]).read_bytes(),
+                    json.dumps(
+                        [detail.model_dump(mode="json")], ensure_ascii=False, indent=2
+                    ),
                     f"{job}-product-details.json",
                     "application/json",
                 )
+                try:
+                    if configured():
+                        with st.spinner("B 상품 특징 분석 중"):
+                            candidate = run_once(
+                                detail, row["score"], Path(s["path"]).parent
+                            )
+                        st.success("B 분석 완료 · HITL 2 검토 대기")
+                        for feature in candidate.features:
+                            st.text(feature.claim)
+                        st.download_button(
+                            "B 후보 JSON 받기",
+                            candidate.model_dump_json(indent=2),
+                            "candidate.json",
+                            "application/json",
+                        )
+                    else:
+                        st.caption("B 구현 연결 대기 · v0.2 인계 자료 준비 완료")
+                except (OSError, ValueError, TypeError, subprocess.SubprocessError):
+                    st.error("B 설정 및 team-b 실행 기록 확인 필요 · 자동 재전송 중지")
         elif s["status"] == MANUAL:
             st.warning(f"상세 확인이 필요합니다 · {s['reason']}")
             st.caption(
