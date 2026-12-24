@@ -1,0 +1,13 @@
+# %h/teamF-kant를 실제 저장소 위치로 바꾼 뒤 ~/.config/systemd/user/에 복사한다.
+[Unit]
+Description=Commerce A local Sheets sync for n8n
+After=network-online.target
+[Service]
+WorkingDirectory=%h/teamF-kant
+EnvironmentFile=%h/teamF-kant/.env
+ExecStart=%h/teamF-kant/.venv/bin/python -u -m daily.sync
+Restart=on-failure
+RestartSec=10
+UMask=0077
+[Install]
+WantedBy=default.target

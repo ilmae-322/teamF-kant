@@ -1,0 +1,92 @@
+{
+  "id": "CommerceDaily0900",
+  "name": "쿠팡 베스트 → Google Sheets · 매일 13:00 KST",
+  "active": false,
+  "settings": {
+    "timezone": "Asia/Seoul",
+    "executionOrder": "v1",
+    "executionTimeout": 240
+  },
+  "nodes": [
+    {
+      "name": "매일 13시 KST",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "0a548aa6-c9e0-47ef-8a9c-db9e99751748",
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 0 13 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "당일 수집 · 중복 검사 · 시트 동기화 및 대조",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        320,
+        0
+      ],
+      "id": "f3e4887d-834f-436b-989c-6d49106e5e91",
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:18749/daily",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 210000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "CommerceDailyKey",
+          "name": "Local A sync"
+        }
+      }
+    },
+    {
+      "name": "수동 검증",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [
+        -260,
+        0
+      ],
+      "id": "9dc996a0-276c-4ba7-b926-8e376a849f5c",
+      "parameters": {}
+    }
+  ],
+  "connections": {
+    "매일 13시 KST": {
+      "main": [
+        [
+          {
+            "node": "당일 수집 · 중복 검사 · 시트 동기화 및 대조",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "수동 검증": {
+      "main": [
+        [
+          {
+            "node": "당일 수집 · 중복 검사 · 시트 동기화 및 대조",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
